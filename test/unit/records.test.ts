@@ -35,6 +35,15 @@ describe("may we write to this person?", () => {
     expect(check("Another Company", no).stop?.canOverride).toBe(true);
   });
 
+  it("asks when a nickname might hide a no", () => {
+    const no = contact({ name: "Adelaide Quill", standing: "do_not_write" });
+    const { stop } = check("Larkfield Foods", no);
+    expect(stop?.title).toBe("Adelaide Quill asked us not to write");
+    expect(stop?.text).toContain("only if Ada Quill is someone else");
+    expect(stop?.canOverride).toBe(true);
+    expect(check("Another Company", no).stop).toBeNull();
+  });
+
   it("stops for everyone at a customer", () => {
     const customer = contact({ name: "*", standing: "customer" });
     expect(check("Larkfield Foods, Inc.", customer).stop?.title).toBe(

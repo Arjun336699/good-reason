@@ -113,11 +113,9 @@ export type Judgement = {
   ruledOut: string | null;
 };
 
-/** Recent bad news that the draft must stay away from. */
+/** Recent bad news that the draft must stay away from, latest first. */
 export type Caution = {
-  kind: OffLimits;
-  what: string;
-  findingId: string | null;
+  news: { findingId: string; what: string; date: string | null }[];
   avoid: string[];
 };
 

@@ -34,6 +34,12 @@ export function sameName(a: string, b: string): boolean {
   return x[0] === y[0] && x.at(-1) === y.at(-1);
 }
 
+/** "Dave Reyes" and "David Reyes" could be one person. Good enough to ask, not to be sure. */
+export function couldBeSameName(a: string, b: string): boolean {
+  const [x, y] = [nameKey(a).split(" "), nameKey(b).split(" ")];
+  return x[0][0] === y[0][0] && x.at(-1) === y.at(-1);
+}
+
 function has(pageWords: string, words: string): boolean {
   return words.length > 0 && ` ${pageWords} `.includes(` ${words} `);
 }

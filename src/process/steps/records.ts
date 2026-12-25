@@ -1,6 +1,6 @@
 import type { Contact } from "@/playbook/types";
 import { ageInDays } from "../rules/dates";
-import { sameCompany, sameName } from "../rules/names";
+import { couldBeSameName, sameCompany, sameName } from "../rules/names";
 import type { Stop } from "../types";
 
 /**
@@ -34,18 +34,30 @@ export function checkRecords(
   );
   const matches = [...forPerson, ...forCompany];
 
-  const optedOut = matches.find((c) => c.standing === "do_not_write");
+  const optedOut =
+    matches.find((c) => c.standing === "do_not_write") ??
+    contacts.find(
+      (c) =>
+        c.standing === "do_not_write" &&
+        sameCompany(c.company, prospect.company) &&
+        couldBeSameName(c.name, prospect.name),
+    );
   if (optedOut) {
     const everyone = optedOut.name === "*";
     const sameJob = sameCompany(optedOut.company, prospect.company);
+    const certain = everyone || sameName(optedOut.name, prospect.name);
     return stop("On the do-not-write list", {
       title: everyone
         ? `${optedOut.company} asked us not to write`
         : `${optedOut.name} asked us not to write`,
-      text: sameJob
-        ? `${on(optedOut.lastTouch)}${optedOut.note ?? ""} The process stops here and looks nothing up.`
-        : `${on(optedOut.lastTouch)}${optedOut.note ?? ""} They were at ${optedOut.company} then, and a no still counts after a change of job. Carry on only if this is someone else with the same name.`,
-      canOverride: !sameJob,
+      text: `${on(optedOut.lastTouch)}${optedOut.note ?? ""} ${
+        !certain
+          ? `Carry on only if ${prospect.name} is someone else.`
+          : sameJob
+            ? "The process stops here and looks nothing up."
+            : `They were at ${optedOut.company} then, and a no still counts after a change of job. Carry on only if this is someone else with the same name.`
+      }`,
+      canOverride: !(certain && sameJob),
     });
   }
 

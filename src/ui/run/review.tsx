@@ -5,7 +5,7 @@ import { type ReactNode, useId, useState } from "react";
 import { emailText } from "@/process/letter";
 import { describeAge } from "@/process/rules/dates";
 import type { Draft } from "@/process/types";
-import { day } from "../format";
+import { ago } from "../format";
 import { Button, buttonClass, inputClass, Problem, Spinner } from "../kit";
 import { canAct } from "./outcome";
 import type { FollowedRun } from "./use-run";
@@ -202,12 +202,11 @@ export function Careful({
   read: boolean;
   onRead: () => void;
 }) {
-  const { caution, findings, person } = run.view;
+  const { caution, person } = run.view;
   if (!caution) return null;
-  const finding = findings.find(
-    (f) => f.finding.id === caution.findingId,
-  )?.finding;
-  const when = finding?.date ? describeAge(finding.date, new Date()) : null;
+  const news = caution.news.map(({ what, date }) =>
+    date ? `${what}, ${describeAge(date, new Date())}.` : `${what}.`,
+  );
   return (
     <div className="animate-arrive rounded-sheet bg-stop-soft px-6 py-4">
       <p className="flex items-start gap-2 font-semibold">
@@ -218,8 +217,7 @@ export function Careful({
         Handle with care
       </p>
       <p className="mt-1">
-        {caution.what}
-        {when && `, ${when}`}. The draft stays away from it. Read it the way{" "}
+        {news.join(" ")} The draft stays away from it. Read it the way{" "}
         {person?.firstName ?? "they"} would, right after that news.
       </p>
       <label className="mt-3 flex w-fit cursor-pointer items-center gap-2 font-medium">
@@ -244,7 +242,9 @@ function Approved({ run, draft, at }: Props & { at: string | null }) {
 
   return (
     <Foot>
-      <p className="font-semibold">Approved{at && ` on ${day(at)}`}</p>
+      <p className="font-semibold">
+        Approved {at && <time suppressHydrationWarning>{ago(at)}</time>}
+      </p>
       <p className="text-ink-2">
         Nothing has been sent. That last step is yours.
       </p>

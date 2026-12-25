@@ -201,7 +201,8 @@ export function FailureCard({ run, message }: Props & { message: string }) {
     <Card>
       <h2 className="text-title font-semibold">This run broke off</h2>
       <p className="mt-2 text-ink-2">
-        {message} What was found so far is kept.
+        {message}
+        {run.view.findings.length > 0 && " What was found so far is kept."}
       </p>
       <Button
         look="main"

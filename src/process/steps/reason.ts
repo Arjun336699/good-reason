@@ -128,33 +128,34 @@ export function pickReason(judgements: Judgement[]): Judgement | null {
   return judgements.find((j) => j.ruledOut === null) ?? null;
 }
 
-/** The most recent bad news, if it is fresh enough to still hurt. */
+/** Bad news that is fresh enough to still hurt. There can be more than one piece of it. */
 export function findCaution(
   findings: Finding[],
   judgements: Judgement[],
   answer: ReasonAnswer,
   today: Date,
 ): Caution | null {
-  const bad = judgements
-    .filter((j) => j.offLimits !== null)
-    .map((j) => ({
-      judgement: j,
-      finding: findings.find((f) => f.id === j.id),
-    }))
-    .filter(({ finding }) => {
-      const age = ageInDays(finding?.date ?? null, today);
-      return age === null || age <= CAUTION_DAYS;
-    })
-    .sort((a, b) =>
-      (b.finding?.date ?? "").localeCompare(a.finding?.date ?? ""),
-    )[0];
-  if (!bad?.finding || !bad.judgement.offLimits) return null;
-  const kind = bad.judgement.offLimits;
+  const recent = judgements.flatMap(({ id, offLimits }) => {
+    const finding = findings.find((f) => f.id === id);
+    const age = ageInDays(finding?.date ?? null, today);
+    const fresh = age === null || age <= CAUTION_DAYS;
+    return finding && offLimits && fresh ? [{ finding, offLimits }] : [];
+  });
+  if (recent.length === 0) return null;
   return {
-    kind,
-    what: bad.finding.title,
-    findingId: bad.finding.id,
-    avoid: [...new Set([...WORDS_TO_AVOID[kind], ...answer.words_to_avoid])],
+    news: recent
+      .map(({ finding: { id, title, date } }) => ({
+        findingId: id,
+        what: title,
+        date,
+      }))
+      .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "")),
+    avoid: [
+      ...new Set([
+        ...recent.flatMap(({ offLimits }) => WORDS_TO_AVOID[offLimits]),
+        ...answer.words_to_avoid,
+      ]),
+    ],
   };
 }
 

@@ -96,7 +96,7 @@ export function draftPrompt(
       ? `Proof points about us. Use one at most.\n${(proofs.length ? proofs : playbook.proofs).map((p) => `${p.id}: ${p.text}`).join("\n")}`
       : "We have no proof points. Say in one plain sentence what we do, and claim no results.",
     caution
-      ? `Careful: ${caution.what}. This is hard news for them. Don't mention it or hint at it, and don't use these words: ${caution.avoid.join(", ")}.`
+      ? `Careful: ${caution.news.map((n) => n.what).join("; ")}. This is hard news for them. Don't mention it or hint at it, and don't use these words: ${caution.avoid.join(", ")}.`
       : "",
     request
       ? `The rep read the version below and asks: "${request.text}"\nDo what they ask, within the rules.\n${request.previous ? showDraft(request.previous) : ""}`

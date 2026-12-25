@@ -221,7 +221,7 @@ describe("edge case: the loudest news is bad news", () => {
       prospect("Priyanka Raman", "Northgate Retail", "COO"),
     );
     expect(run.status).toBe("ready");
-    expect(view.caution).toMatchObject({ kind: "job_cuts", findingId: "F1" });
+    expect(view.caution?.news.map((n) => n.findingId)).toEqual(["F1"]);
     // The job cuts have the most points and still can't be the reason.
     const cuts = view.findings.find((f) => f.finding.id === "F1");
     expect(cuts).toMatchObject({
