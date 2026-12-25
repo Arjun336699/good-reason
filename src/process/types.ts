@@ -245,6 +245,8 @@ export type RunEvent = {
 export type RunSummary = {
   id: string;
   status: RunStatus;
+  /** The step it is at, or would go on with. */
+  step: Step | null;
   prospect: Prospect;
   /** The reason in one line, or why there is no draft. */
   headline: string | null;

@@ -78,6 +78,7 @@ export function toSummary(run: Run): RunSummary {
   return {
     id: run.id,
     status: run.status,
+    step: run.state.next,
     prospect: run.prospect,
     headline: run.headline,
     opening: run.opening,
