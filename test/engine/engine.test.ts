@@ -1,11 +1,26 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "vitest";
 import { act } from "@/process/actions";
 import { workOnDesk } from "@/process/engine";
 import type { Prospect } from "@/process/types";
 import { buildView } from "@/process/view";
-import { createRun, eventsAfter, loadRun } from "@/store/runs";
-import { listContacts, openWorkspace } from "@/store/workspace";
+import { db } from "@/store/db";
+import {
+  createRun,
+  eventsAfter,
+  listRuns,
+  loadRun,
+  toSummary,
+} from "@/store/runs";
+import { addContact, listContacts, openWorkspace } from "@/store/workspace";
 import { requests, resetFake, startFake } from "../fake-claude/server";
 
 let stop: () => Promise<void>;
@@ -185,6 +200,21 @@ describe("edge case: they changed jobs", () => {
   });
 });
 
+describe("edge case: they have died", () => {
+  it("offers whoever has the job now, and nothing else", async () => {
+    const { run, view } = await start(
+      prospect("Arthur Penhale", "Corvane Foods", "CFO"),
+    );
+    expect(run.status).toBe("question");
+    expect(view.question?.title).toBe("Arthur Penhale has died");
+    expect(view.question?.options.map((o) => o.id)).toEqual([
+      "successor",
+      "drop",
+    ]);
+    expect(view.question?.source?.checked).toBe(true);
+  });
+});
+
 describe("edge case: the loudest news is bad news", () => {
   it("writes about something quieter and warns the rep", async () => {
     const { run, view } = await start(
@@ -287,6 +317,28 @@ describe("the guards", () => {
     expect(run.status).toBe("stopped");
     expect(view.stop?.title).toBe("Priya wrote to Ingrid Solberg 6 days ago");
     await decide(id, { do: "carry_on" });
+    expect(requests.map((r) => r.step)).toEqual(["person"]);
+  });
+
+  it("goes by the name and company the web has, and checks our records again", async () => {
+    await addContact(desk, {
+      name: "Dana Whitlock",
+      company: "Corvane Foods",
+      email: null,
+      standing: "open",
+      owner: "Priya",
+      lastTouch: new Date().toISOString().slice(0, 10),
+      note: "Met at a trade fair.",
+    });
+    // Our records don't know "Corvane", so the first look finds nobody.
+    const { run, view } = await start(prospect("Dr Dana Whitlock", "Corvane"));
+    expect(run.prospect).toMatchObject({
+      name: "Dana Whitlock",
+      company: "Corvane Foods",
+      role: "Chief Financial Officer",
+    });
+    expect(run.status).toBe("stopped");
+    expect(view.stop?.title).toBe("Priya wrote to Dana Whitlock today");
     expect(requests.map((r) => r.step)).toEqual(["person"]);
   });
 
@@ -424,6 +476,36 @@ describe("when Claude has a bad day", () => {
   });
 });
 
+describe("the daily budget", () => {
+  const spent = async () => {
+    const database = await db();
+    const [{ usd }] = await database.query<{ usd: number }>(
+      "select coalesce(sum(usd), 0) as usd from spend",
+    );
+    return Number(usd);
+  };
+
+  afterEach(() => {
+    process.env.DAILY_BUDGET_USD = "1000";
+  });
+
+  it("holds money back while a run works, and only keeps what it cost", async () => {
+    const before = await spent();
+    const { run } = await start(prospect("Dana Whitlock", "Corvane Foods"));
+    expect((await spent()) - before).toBeCloseTo(run.costUsd, 5);
+  });
+
+  it("starts nothing when there is no room left for a whole run", async () => {
+    process.env.DAILY_BUDGET_USD = String((await spent()) + 0.4);
+    const { run, view } = await start(
+      prospect("Dana Whitlock", "Corvane Foods"),
+    );
+    expect(run.status).toBe("failed");
+    expect(view.failure).toContain("Today's budget for research is used up");
+    expect(requests).toEqual([]);
+  });
+});
+
 describe("a list of prospects", () => {
   it("works through all of them, two at a time", async () => {
     const ids = [];
@@ -444,6 +526,13 @@ describe("a list of prospects", () => {
       "no_draft",
     ]);
   });
+});
+
+it("gives the desk the same summary as the run page", async () => {
+  const { run } = await start(prospect("Dana Whitlock", "Corvane Foods"));
+  const [row] = await listRuns(desk);
+  expect(row).toEqual(toSummary(run));
+  expect(row.points).toBe(10);
 });
 
 it("adds the approved note to our records", async () => {

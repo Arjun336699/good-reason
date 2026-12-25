@@ -11,11 +11,12 @@ import {
   saveRun,
   triedTooOften,
 } from "@/store/runs";
-import { addSpend, budgetIsSpent } from "@/store/spend";
+import { addSpend, holdBudget } from "@/store/spend";
 import { getPlaybook, listContacts } from "@/store/workspace";
 import { type Activity, type Answer, ask, ClaudeProblem } from "./claude";
 import { addDays } from "./rules/dates";
 import { checkDraft } from "./rules/draft-checks";
+import { LOOK_AGAIN_DAYS } from "./rules/score";
 import { quoteIsOnPage } from "./rules/text";
 import type { RunState, Stage } from "./state";
 import {
@@ -78,8 +79,6 @@ import type {
 /** No new run starts after this long, so that the current one can still finish. */
 const START_BEFORE_MS = 170_000;
 const RETRY_AFTER_MS = [1_500, 5_000];
-/** When a prospect has no good reason yet, this is when it's worth looking again. */
-const LOOK_AGAIN_DAYS = 60;
 
 type Work = {
   run: Run;
@@ -138,6 +137,7 @@ async function workOnRun(run: Run): Promise<void> {
   }, HEARTBEAT_MS);
 
   let { state, prospect } = run;
+  let giveBack: (() => Promise<void>) | null = null;
   let mark = Date.now();
   const save = (progress: Progress) => {
     const addWorkedMs = Date.now() - mark;
@@ -150,7 +150,8 @@ async function workOnRun(run: Run): Promise<void> {
     if (triedTooOften(run)) {
       throw new ClaudeProblem("This run was cut off several times.");
     }
-    if (await budgetIsSpent()) {
+    giveBack = await holdBudget();
+    if (!giveBack) {
       throw new ClaudeProblem(
         "Today's budget for research is used up. It starts again tomorrow.",
       );
@@ -189,6 +190,7 @@ async function workOnRun(run: Run): Promise<void> {
     await save({ status: "failed", headline: message });
   } finally {
     clearInterval(heartbeat);
+    await giveBack?.();
   }
 }
 
@@ -240,7 +242,7 @@ async function records({
   const { stop, result, email } = checkRecords(
     prospect,
     contacts,
-    playbook.sender.name,
+    us(playbook),
     today,
   );
 
@@ -302,13 +304,14 @@ async function person(work: Work): Promise<Result> {
 
   const settled: Prospect = {
     ...prospect,
+    name: found.name,
     company: found.company,
     role: found.role,
   };
-  if (!prospect.company && !state.recordsOverridden) {
-    // The company is news to us, so our records get a second look.
+  if (!state.recordsOverridden) {
+    // The web may have another name or company than the list, so our records get a second look.
     const contacts = await listContacts(run.workspaceId);
-    if (checkRecords(settled, contacts, playbook.sender.name, today).stop) {
+    if (checkRecords(settled, contacts, us(playbook), today).stop) {
       return { state: { person: found }, prospect: settled, next: "records" };
     }
   }
@@ -598,6 +601,8 @@ function known(who: Person | null): Person {
   if (!who) throw new Error("This stage needs to know who the person is");
   return who;
 }
+
+const us = ({ sender, company }: Playbook) => ({ rep: sender.name, company });
 
 function count(n: number, thing: string): string {
   return `${n} ${thing}${n === 1 ? "" : "s"}`;

@@ -54,13 +54,15 @@ type Row = {
   approved_as_written: boolean | null;
 };
 
-function toRun(row: Row): Run {
+const toRun = (row: Row): Run => ({ ...basics(row), state: row.state });
+
+/** Everything about a run except what it found. */
+function basics(row: Omit<Row, "state">): Omit<Run, "state"> {
   return {
     id: row.id,
     workspaceId: row.workspace_id,
     status: row.status,
     prospect: row.prospect,
-    state: row.state,
     costUsd: Number(row.cost_usd),
     workedMs: row.worked_ms,
     attempt: row.attempt,
@@ -75,19 +77,29 @@ function toRun(row: Row): Run {
 }
 
 export function toSummary(run: Run): RunSummary {
+  const { next, lookAgainOn, judgements, reasonId } = run.state;
+  const reason = judgements.find((j) => j.id === reasonId);
+  return summarise(run, { next, lookAgainOn, points: reason?.points.total });
+}
+
+function summarise(
+  run: Omit<Run, "state">,
+  state: Pick<RunState, "next" | "lookAgainOn"> & { points?: number | null },
+): RunSummary {
   return {
     id: run.id,
     status: run.status,
-    step: run.state.next,
+    step: state.next,
     prospect: run.prospect,
     headline: run.headline,
     opening: run.opening,
+    points: state.points ?? null,
     createdAt: new Date(run.createdAt).toISOString(),
     finishedAt: run.finishedAt ? new Date(run.finishedAt).toISOString() : null,
     workedMs: run.workedMs,
     costUsd: run.costUsd,
     approvedAsWritten: run.approvedAsWritten,
-    lookAgainOn: run.status === "no_draft" ? run.state.lookAgainOn : null,
+    lookAgainOn: run.status === "no_draft" ? state.lookAgainOn : null,
     recordedOn: run.recordedOn,
   };
 }
@@ -124,12 +136,28 @@ export async function loadRun(id: string): Promise<Run | null> {
   return rows[0] ? toRun(rows[0]) : null;
 }
 
+/** The desk asks for this every second or two, so the pages and quotes stay behind. */
 export async function listRuns(workspaceId: string): Promise<RunSummary[]> {
-  const rows = await (await db()).query<Row>(
-    `select * from run where workspace_id = $1 order by created_at desc limit 500`,
+  const rows = await (await db()).query<
+    Omit<Row, "state"> & {
+      next: RunState["next"];
+      look_again_on: string | null;
+      points: number | null;
+    }
+  >(
+    `select id, workspace_id, status, prospect, headline, opening, approved_as_written,
+            cost_usd, worked_ms, attempt, lease_until, recorded_on, created_at, finished_at,
+            state->>'next' as next,
+            state->>'lookAgainOn' as look_again_on,
+            (select (j->'points'->>'total')::int
+               from jsonb_array_elements(state->'judgements') j
+              where j->>'id' = state->>'reasonId') as points
+       from run where workspace_id = $1 order by created_at desc limit 500`,
     [workspaceId],
   );
-  return rows.map((row) => toSummary(toRun(row)));
+  return rows.map(({ next, look_again_on, points, ...row }) =>
+    summarise(basics(row), { next, lookAgainOn: look_again_on, points }),
+  );
 }
 
 /** The approved ones with everything they hold, for the file a rep takes along. */

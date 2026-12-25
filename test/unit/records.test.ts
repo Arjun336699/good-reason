@@ -17,7 +17,12 @@ const contact = (part: Partial<Contact>): Contact => ({
 });
 
 const check = (company: string, ...contacts: Contact[]) =>
-  checkRecords({ name: "Ada Quill", company }, contacts, "Sam", TODAY);
+  checkRecords(
+    { name: "Ada Quill", company },
+    contacts,
+    { rep: "Sam", company: "Zamp" },
+    TODAY,
+  );
 
 describe("may we write to this person?", () => {
   it("lets a stranger through", () => {
@@ -36,6 +41,12 @@ describe("may we write to this person?", () => {
       "Larkfield Foods is already a customer",
     );
     expect(check("Another Company", customer).stop).toBeNull();
+  });
+
+  it("doesn't write a cold email to a colleague", () => {
+    const { stop } = check("Zamp, Inc.");
+    expect(stop?.title).toBe("Ada Quill works at Zamp, like you");
+    expect(stop?.canOverride).toBe(true);
   });
 
   it("sends the rep to the colleague who wrote, for three months", () => {

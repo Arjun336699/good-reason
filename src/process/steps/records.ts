@@ -18,8 +18,8 @@ export type RecordsAnswer =
 export function checkRecords(
   prospect: { name: string; company: string },
   contacts: Contact[],
-  /** The rep the emails come from, as it stands in the records. */
-  me: string,
+  /** Who the emails come from. */
+  us: { rep: string; company: string },
   today: Date,
 ): RecordsAnswer {
   const forPerson = contacts.filter(
@@ -49,6 +49,14 @@ export function checkRecords(
     });
   }
 
+  if (sameCompany(prospect.company, us.company)) {
+    return stop("One of us", {
+      title: `${prospect.name} works at ${us.company}, like you`,
+      text: "Nobody needs a cold email from a colleague. Carry on only to see what it would find.",
+      canOverride: true,
+    });
+  }
+
   const customer = matches.find((c) => c.standing === "customer");
   if (customer) {
     return stop("Already a customer", {
@@ -66,7 +74,8 @@ export function checkRecords(
     const age = ageInDays(recent.lastTouch, today) ?? 0;
     const when =
       age === 0 ? "today" : age === 1 ? "yesterday" : `${age} days ago`;
-    const who = recent.owner === me ? "You" : (recent.owner ?? "A colleague");
+    const who =
+      recent.owner === us.rep ? "You" : (recent.owner ?? "A colleague");
     return stop(`${who} wrote ${when}`, {
       title: `${who} wrote to ${recent.name === "*" ? recent.company : recent.name} ${when}`,
       text: `${recent.note ?? ""} ${

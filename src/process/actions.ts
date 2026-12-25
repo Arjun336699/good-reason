@@ -13,6 +13,9 @@ import type { Draft, EventBody, Prospect, RunStatus, Step } from "./types";
  * more work to do.
  */
 
+/** Every word of a note is read again with each call, and paid for. */
+const MOST_NOTE = 20_000;
+
 /** The rep asked for something that no longer fits, for example from an old browser tab. */
 export class NotNow extends Error {}
 
@@ -243,11 +246,12 @@ async function addNote(run: Run, text: string): Promise<void> {
   );
 }
 
-function withNote(prospect: Prospect, note: string): Prospect {
-  return {
-    ...prospect,
-    note: [prospect.note, note].filter(Boolean).join("\n\n"),
-  };
+function withNote(prospect: Prospect, more: string): Prospect {
+  const note = [prospect.note, more].filter(Boolean).join("\n\n");
+  if (note.length > MOST_NOTE) {
+    throw new NotNow("That is more text than one prospect can hold.");
+  }
+  return { ...prospect, note };
 }
 
 async function edit(run: Run, subject: string, body: string): Promise<void> {

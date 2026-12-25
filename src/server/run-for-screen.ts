@@ -7,7 +7,7 @@ import { deskId } from "./desk";
 export type RunForScreen = {
   summary: RunSummary;
   events: RunEvent[];
-  /** Known from our records, or null. */
+  /** From the records of this desk, so nobody else gets to see it. */
   email: string | null;
   /** Anyone with the link may look. Only the desk it belongs to may decide. */
   mine: boolean;
@@ -19,13 +19,14 @@ export async function loadRunForScreen(
 ): Promise<{ run: Run; screen: RunForScreen } | null> {
   const [desk, run] = await Promise.all([deskId(), loadRun(id)]);
   if (!run) return null;
+  const mine = run.workspaceId === desk;
   return {
     run,
     screen: {
       summary: toSummary(run),
       events: await eventsAfter(id, after),
-      email: run.state.email,
-      mine: run.workspaceId === desk,
+      email: mine ? run.state.email : null,
+      mine,
     },
   };
 }

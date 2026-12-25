@@ -90,6 +90,11 @@ export function linkToQuote(url: string, quote: string | null): string {
   return `${url.split("#")[0]}#:~:text=${fragment}`;
 }
 
+/** Links on screen come from an AI's answer, so anything but a web address is left out. */
+export function webAddress(url: string): string | null {
+  return /^https?:\/\//i.test(url) && URL.canParse(url) ? url : null;
+}
+
 export function hostOf(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, "");

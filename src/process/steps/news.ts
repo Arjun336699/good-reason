@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Playbook } from "@/playbook/types";
+import { webAddress } from "../rules/text";
 import type { Finding, Person } from "../types";
 
 /**
@@ -92,6 +93,7 @@ export function toFinding(raw: unknown, id: string): Finding | null {
   if (!parsed.success) return null;
   const f = parsed.data;
   const pasted = f.url.trim().toLowerCase() === PASTED;
+  if (!pasted && !webAddress(f.url)) return null;
   return {
     id,
     about: f.about,

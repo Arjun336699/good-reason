@@ -11,6 +11,9 @@ export interface Db {
 }
 
 const SCHEMA = `
+-- Two servers may start at the same moment. The second one waits here for the first.
+select pg_advisory_xact_lock(7203);
+
 create table if not exists workspace (
   id text primary key,
   playbook jsonb not null,

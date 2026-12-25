@@ -33,6 +33,8 @@ export const ENOUGH_POINTS = 5;
 export const MOST_POINTS = 10;
 /** Bad news this recent asks the rep to look before approving. */
 export const CAUTION_DAYS = 90;
+/** Without a good reason today, this is when it's worth looking again. */
+export const LOOK_AGAIN_DAYS = 60;
 
 /** Nobody checked the age of something the rep pasted, so it gets the middle score. */
 const PASTED_POINTS = 2;

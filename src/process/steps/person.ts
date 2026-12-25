@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Answer, Hit, Page } from "../claude";
 import { personIsOnPage, sameCompany, sameName } from "../rules/names";
-import { pageKey, quoteIsOnPage } from "../rules/text";
+import { pageKey, quoteIsOnPage, webAddress } from "../rules/text";
 import type { Person, Prospect, Question, Source } from "../types";
 
 /**
@@ -37,7 +37,7 @@ export const PersonAnswer = z.object({
     .describe("Everyone who could be meant, best match first, at most 4"),
   move: z
     .object({
-      status: z.enum(["has_moved", "will_move"]),
+      status: z.enum(["has_moved", "will_move", "has_died"]),
       from_role: z.string(),
       from_company: z.string(),
       to_role: z.string().nullable(),
@@ -51,7 +51,9 @@ export const PersonAnswer = z.object({
         .describe("Who has the old job now, or will have it"),
     })
     .nullable()
-    .describe("Set only if they left, or will leave, the company on the list"),
+    .describe(
+      "Set only if they left, or will leave, the company on the list, or if they have died",
+    ),
   is_private_person: z
     .boolean()
     .describe("True if nothing public ties this name to a working role"),
@@ -63,6 +65,7 @@ export const personSystem = `You make sure a sales rep is about to write to the 
 How to work
 - Search the web, then open one page that states the person's current job, so the claim can be checked. The company's own site, a press release or a news report is best. LinkedIn pages can't be opened.
 - If the list names a company and the person has left it, or has announced that they will, fill in "move". Say who has the old job now if a page says so.
+- If the person has died, say so in "move" too. Old lists hold such names, and nobody should write to them.
 - If several different people fit, list each of them. Never pick one because they are better known.
 - If nobody fits, return an empty list. A guess here means that a stranger gets the email.
 - Copy quotes letter by letter. A program compares them with the page.
@@ -94,7 +97,7 @@ export function decidePerson(
   const candidates = people.map((p) => toPerson(p, pages, hits));
   const { move } = value;
 
-  if (move && prospect.company) {
+  if (move && (prospect.company || move.status === "has_died")) {
     const mover =
       people.find((p) => sameName(p.name, prospect.name)) ?? people[0];
     return askAboutMove(prospect, move, mover, pages, hits);
@@ -148,7 +151,7 @@ export function decidePerson(
       ]
         .filter(Boolean)
         .join(". "),
-      url: p.url || null,
+      url: webAddress(p.url),
     })),
     textLabel: "None of these? Add a detail that tells them apart",
   });
@@ -161,13 +164,14 @@ function askAboutMove(
   pages: Page[],
   hits: Hit[],
 ): PersonDecision {
+  const died = move.status === "has_died";
   const gone = move.status === "has_moved";
   const name = mover?.name ?? prospect.name;
   const newJob = [move.to_role, move.to_company].filter(Boolean).join(", ");
   const candidates: Person[] = [];
   const options: Question["options"] = [];
 
-  if (move.to_company) {
+  if (move.to_company && !died) {
     const base = mover ? toPerson(mover, pages, hits) : null;
     options.push({
       id: `person-${candidates.length}`,
@@ -202,6 +206,16 @@ function askAboutMove(
     url: null,
   });
 
+  if (died) {
+    return ask([], {
+      kind: "moved",
+      title: `${name} has died`,
+      text: "Take the name off your list, so that nobody here writes to them.",
+      source: toSource(move.url, move.quote, pages, hits),
+      options,
+      textLabel: null,
+    });
+  }
   return ask(candidates, {
     kind: "moved",
     title: gone
@@ -232,13 +246,11 @@ function toPerson(
     company: p.company,
     companyAliases: p.company_aliases,
     since: p.since,
-    source: p.url
-      ? toSource(p.url, p.quote, pages, hits, {
-          name: p.name,
-          company: p.company,
-          companyAliases: p.company_aliases,
-        })
-      : null,
+    source: toSource(p.url, p.quote, pages, hits, {
+      name: p.name,
+      company: p.company,
+      companyAliases: p.company_aliases,
+    }),
   };
 }
 
@@ -248,7 +260,8 @@ function toSource(
   pages: Page[],
   hits: Hit[],
   mustName?: { name: string; company: string; companyAliases: string[] },
-): Source {
+): Source | null {
+  if (!webAddress(url)) return null;
   const page = pages.find((p) => pageKey(p.url) === pageKey(url));
   const hit = hits.find((h) => pageKey(h.url) === pageKey(url));
   return {

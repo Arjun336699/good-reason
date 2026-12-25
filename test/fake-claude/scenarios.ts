@@ -138,6 +138,14 @@ export const PAGES: FakePage[] = [
   ),
 ];
 
+export const DIED = page(
+  "https://localnews.example/arthur-penhale",
+  "Arthur Penhale, long-time finance chief of Corvane Foods, dies at 71",
+  210,
+  "Arthur Penhale, who ran finance at Corvane Foods for nineteen years, has died at 71.",
+);
+PAGES.push(DIED);
+
 const leader = (fields: Record<string, unknown>) => ({
   first_name: String(fields.name).split(" ")[0],
   company_aliases: [],
@@ -423,6 +431,29 @@ export const SCENARIOS: Scenario[] = [
         ],
       },
     ],
+  },
+  {
+    match: "Arthur Penhale",
+    person: {
+      searches: ["Arthur Penhale Corvane Foods"],
+      pages: [DIED.url],
+      answer: {
+        people: [],
+        move: {
+          status: "has_died",
+          from_role: "Chief Financial Officer",
+          from_company: "Corvane Foods",
+          to_role: null,
+          to_company: null,
+          date: day(210),
+          url: DIED.url,
+          quote:
+            "Arthur Penhale, who ran finance at Corvane Foods for nineteen years, has died",
+          successor: { name: "Dana Whitlock", role: "Chief Financial Officer" },
+        },
+        is_private_person: false,
+      },
+    },
   },
   {
     match: "Hanna Lindqvist",

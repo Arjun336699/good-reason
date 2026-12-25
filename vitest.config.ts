@@ -11,6 +11,10 @@ export default defineConfig({
   },
   test: {
     include: ["test/unit/**/*.test.ts", "test/engine/**/*.test.ts"],
-    env: { LOCAL_DATABASE_DIR: "memory://", ANTHROPIC_API_KEY: "test-key" },
+    env: {
+      LOCAL_DATABASE_DIR: "memory://",
+      ANTHROPIC_API_KEY: "test-key",
+      DAILY_BUDGET_USD: "1000",
+    },
   },
 });

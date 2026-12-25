@@ -38,6 +38,7 @@ export default defineConfig({
       env: {
         ANTHROPIC_API_KEY: "test-key",
         ANTHROPIC_BASE_URL: CLAUDE,
+        DAILY_BUDGET_USD: "1000",
         LOCAL_DATABASE_DIR: "memory://",
         DATABASE_URL: "",
       },

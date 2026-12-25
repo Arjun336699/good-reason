@@ -252,6 +252,8 @@ export type RunSummary = {
   headline: string | null;
   /** The first sentence of the draft, for the list of outputs. */
   opening: string | null;
+  /** How strong the reason is, out of 10. Null while there is none. */
+  points: number | null;
   createdAt: string;
   finishedAt: string | null;
   workedMs: number;

@@ -6,6 +6,7 @@ import {
   ENOUGH_POINTS,
   FRESH_POINTS,
   LINK_POINTS,
+  LOOK_AGAIN_DAYS,
   MOST_POINTS,
   OFF_LIMITS_WORDS,
   STORY_POINTS,
@@ -160,7 +161,7 @@ const CASES: {
   {
     id: "nothing_to_say",
     when: "There is nothing worth saying",
-    does: "It writes nothing. It tells you what it looked at, and brings the prospect back to your desk after three months.",
+    does: `It writes nothing. It tells you what it looked at, and brings the prospect back to your desk after ${LOOK_AGAIN_DAYS} days.`,
   },
   {
     id: "do_not_write",
