@@ -76,7 +76,7 @@ export function Desk({
         </section>
       )}
       {runs.length > 0 && (
-        <div className="grid items-start gap-x-12 gap-y-10 wide:grid-cols-[minmax(0,1fr)_19rem]">
+        <div className="grid grid-cols-1 items-start gap-x-12 gap-y-10 wide:grid-cols-[minmax(0,1fr)_19rem]">
           <OnYourDesk runs={open} />
           <SoFar runs={runs} />
         </div>

@@ -56,7 +56,7 @@ export function RunScreen({
   return (
     <>
       <Head id={id} run={run} />
-      <div className="mt-6 grid items-start gap-x-10 gap-y-6 md:grid-cols-2 wide:grid-cols-[15rem_minmax(0,1fr)_minmax(0,1.08fr)]">
+      <div className="mt-6 grid grid-cols-1 items-start gap-x-10 gap-y-6 md:grid-cols-2 wide:grid-cols-[15rem_minmax(0,1fr)_minmax(0,1.08fr)]">
         <section
           aria-label="Steps"
           className="md:col-span-2 wide:sticky wide:top-6 wide:col-span-1"
@@ -166,8 +166,8 @@ function Head({ id, run }: { id: string; run: FollowedRun }) {
             )}
           </p>
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          {!going && !replaying && (
+        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+          {!going && run.caughtUp && (
             <p className="mr-2 text-small text-ink-3">
               {summary.recordedOn && `Recorded on ${day(summary.recordedOn)}. `}
               Took {duration(summary.workedMs)} and cost{" "}

@@ -38,7 +38,7 @@ function WhoWeAreForm({
   const [sender, setSender] = useState(playbook.sender);
   return (
     <EditForm close={close} save={() => save({ company, whatWeDo, sender })}>
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <Field label="Company">
           <input
             className={inputClass}

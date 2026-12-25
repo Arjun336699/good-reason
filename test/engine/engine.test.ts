@@ -122,7 +122,7 @@ describe("the happy path", () => {
 
     const again = await start(prospect("Dana Whitlock", "Corvane Foods"));
     expect(again.run.status).toBe("stopped");
-    expect(again.view.stop?.title).toBe("Sam wrote to Dana Whitlock today");
+    expect(again.view.stop?.title).toBe("You wrote to Dana Whitlock today");
   });
 });
 
@@ -255,6 +255,14 @@ describe("edge case: nothing worth saying", () => {
     expect(view.noDraft?.title).toBe("No good reason to write to Elise yet");
     expect(view.noDraft?.lookAgainOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(requests.some((r) => r.step === "draft")).toBe(false);
+  });
+
+  it("starts over when the rep looks again, and asks who it is once more", async () => {
+    const { id } = await start(prospect("Elise Fontaine", "Aldous Paper"));
+    const { run, view } = await decide(id, { do: "look_again" });
+    expect(run.status).toBe("no_draft");
+    expect(requests.filter((r) => r.step === "person")).toHaveLength(2);
+    expect(view.findings).toHaveLength(run.state.findings.length);
   });
 });
 

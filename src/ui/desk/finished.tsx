@@ -78,7 +78,7 @@ export function Finished({ runs }: { runs: RunSummary[] }) {
         {shown.map((run) => (
           <li
             key={run.id}
-            className="relative grid gap-x-6 gap-y-1 px-5 py-4 hover:bg-you-soft/40 md:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)_9.5rem_auto]"
+            className="relative grid grid-cols-1 gap-x-6 gap-y-1 px-5 py-4 hover:bg-you-soft/40 md:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)_9.5rem_auto]"
           >
             <Who run={run} />
             <div className="min-w-0">

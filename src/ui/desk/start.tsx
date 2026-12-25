@@ -57,12 +57,12 @@ export function Start({ asked, canStart, onStarted }: Props) {
         worth opening. If there isn't one, it tells you not to write.{" "}
         <Link
           href="/how-it-works"
-          className="whitespace-nowrap text-you hover:underline"
+          className="whitespace-nowrap text-you underline decoration-you/40 underline-offset-3 hover:decoration-you"
         >
           How it works
         </Link>
       </p>
-      <div className="mt-6 grid items-start gap-x-12 gap-y-8 wide:grid-cols-[minmax(0,1fr)_19rem]">
+      <div className="mt-6 grid grid-cols-1 items-start gap-x-12 gap-y-8 wide:grid-cols-[minmax(0,1fr)_19rem]">
         <div className="rounded-sheet bg-sheet p-5 shadow-lifted sm:p-6">
           {many ? (
             <Many
@@ -158,7 +158,7 @@ function One({
         onStart();
       }}
     >
-      <div className="grid gap-4 md:grid-cols-[1.2fr_1.2fr_1fr]">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-[1.2fr_1.2fr_1fr]">
         <Field label="Name">
           <input
             className={inputClass}

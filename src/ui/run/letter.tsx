@@ -274,7 +274,7 @@ function Checks({ draft }: { draft: Draft }) {
             ? `Passed all ${count(passed.length, "check")}`
             : `Passed ${passed.length} of ${count(draft.checks.length, "check")}`}
         </summary>
-        <ul className="mt-2 grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
+        <ul className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-2">
           {passed.map((check) => (
             <li key={check.id} className="flex items-start gap-2 text-ink-2">
               <Check

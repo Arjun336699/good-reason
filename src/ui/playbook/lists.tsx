@@ -22,7 +22,7 @@ export function Problems({ playbook, save }: Props) {
         {playbook.problems.map((problem) => (
           <div
             key={problem.id}
-            className="grid gap-x-8 gap-y-1 px-5 py-4 sm:px-6 md:grid-cols-[15rem_minmax(0,1fr)]"
+            className="grid grid-cols-1 gap-x-8 gap-y-1 px-5 py-4 sm:px-6 md:grid-cols-[15rem_minmax(0,1fr)]"
           >
             <dt className="font-semibold">{problem.name}</dt>
             <dd className="max-w-[40rem] text-ink-2">{problem.signs}</dd>
@@ -56,7 +56,7 @@ function ProblemsForm({
       <ul className="space-y-6">
         {rows.map((row) => (
           <Row key={row.id} name={row.name} onRemove={() => remove(row.id)}>
-            <div className="grid gap-4 md:grid-cols-[21rem_minmax(0,1fr)]">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-[21rem_minmax(0,1fr)]">
               <Field label="Problem">
                 <input
                   className={inputClass}
@@ -147,7 +147,7 @@ function ProofsForm({ playbook, save, close }: Props & { close: () => void }) {
       <ul className="space-y-8">
         {rows.map((row) => (
           <Row key={row.id} name={row.text} onRemove={() => remove(row.id)}>
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Field label="What a draft may say">
                 <textarea
                   className={`${inputClass} field-sizing-content py-2`}
@@ -184,7 +184,7 @@ function ProofsForm({ playbook, save, close }: Props & { close: () => void }) {
                 <legend className="mb-1.5 text-small font-medium">
                   Goes with
                 </legend>
-                <div className="grid gap-1.5">
+                <div className="grid grid-cols-1 gap-1.5">
                   {playbook.problems.map((problem) => (
                     <label key={problem.id} className="flex gap-2 text-small">
                       <input

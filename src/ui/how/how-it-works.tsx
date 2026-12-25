@@ -36,7 +36,7 @@ export function HowItWorks() {
         <Cases />
       </Part>
       <Part title="What it won't do">
-        <ul className="grid gap-x-10 gap-y-3 md:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-x-10 gap-y-3 md:grid-cols-2">
           {WONT.map((line) => (
             <li key={line} className="border-t border-line/40 pt-3 text-ink-2">
               {line}
@@ -100,11 +100,11 @@ const SCALES: { asks: string; steps: [string, number | null][] }[] = [
 function Points() {
   return (
     <div className="rounded-sheet bg-sheet p-5 shadow-sheet sm:p-6">
-      <div className="grid gap-x-12 gap-y-8 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-x-12 gap-y-8 md:grid-cols-3">
         {SCALES.map(({ asks, steps }) => (
-          <dl key={asks}>
-            <p className="font-semibold">{asks}</p>
-            <div className="mt-2 divide-y divide-rule">
+          <section key={asks}>
+            <h3 className="font-semibold">{asks}</h3>
+            <dl className="mt-2 divide-y divide-rule">
               {steps.map(([label, points]) => (
                 <div key={label} className="flex justify-between gap-4 py-1.5">
                   <dt className={points === null ? "text-ink-3" : "text-ink-2"}>
@@ -113,12 +113,12 @@ function Points() {
                   <dd
                     className={points === null ? "text-ink-3" : "font-semibold"}
                   >
-                    {points === null ? "out" : points}
+                    {points ?? "out"}
                   </dd>
                 </div>
               ))}
-            </div>
-          </dl>
+            </dl>
+          </section>
         ))}
       </div>
       <div className="mt-6 border-t border-rule" />
@@ -177,7 +177,7 @@ function Cases() {
       {CASES.map(({ id, when, does }) => (
         <div
           key={when}
-          className="grid gap-x-8 gap-y-1 px-5 py-4 sm:px-6 md:grid-cols-[14rem_minmax(0,1fr)]"
+          className="grid grid-cols-1 gap-x-8 gap-y-1 px-5 py-4 sm:px-6 md:grid-cols-[14rem_minmax(0,1fr)]"
         >
           <dt className="font-semibold">{when}</dt>
           <dd className="max-w-[40rem] text-ink-2">

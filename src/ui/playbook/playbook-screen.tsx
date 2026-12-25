@@ -37,7 +37,7 @@ export function PlaybookScreen({
         What a new rep hears on day one. Every draft is written from this page,
         so what you change here changes the next one.
       </p>
-      <div className="mt-8 grid items-start gap-x-12 gap-y-12 wide:grid-cols-[minmax(0,1fr)_19rem]">
+      <div className="mt-8 grid grid-cols-1 items-start gap-x-12 gap-y-12 wide:grid-cols-[minmax(0,1fr)_19rem]">
         <div className="space-y-12">
           <WhoWeAre playbook={playbook} save={save} />
           <Problems playbook={playbook} save={save} />

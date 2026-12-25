@@ -10,7 +10,8 @@
     "lint": "biome check",
     "format": "biome format --write",
     "test": "vitest run",
-    "fake": "node test/fake-claude/server.ts"
+    "fake": "node test/fake-claude/server.ts",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
@@ -25,6 +26,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@biomejs/biome": "2.4.2",
     "@playwright/test": "^1.66.1",
     "@tailwindcss/turbopack": "4.3.3",

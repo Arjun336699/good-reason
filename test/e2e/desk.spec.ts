@@ -1,0 +1,84 @@
+import { expect, test } from "@playwright/test";
+import { button, heading, start } from "./helpers";
+
+test("a pasted list is worked through, with doubles and gaps left out", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await button(page, "Paste a list instead").click();
+  await page
+    .getByLabel(/^Your list/)
+    .fill(
+      [
+        "Company,Name,Title",
+        "Corvane Foods,Dana Whitlock,CFO",
+        "Aldous Paper,Elise Fontaine,Finance Director",
+        "Halden Freight,Tomas Reyes,",
+        "Corvane Foods,dana whitlock,CFO",
+        "Nobody Ltd,,CEO",
+      ].join("\n"),
+    );
+  await expect(page.getByText("row 6, which has no name")).toBeVisible();
+  await expect(page.getByText("Left out 1 double.")).toBeVisible();
+  await button(page, "Look into 3 prospects").click();
+
+  await expect(heading(page, "1 waiting for you")).toBeVisible();
+  await expect(
+    page.getByText("No good reason to write to Elise"),
+  ).toBeVisible();
+  await expect(page.getByText("Tomas Reyes asked us not to")).toBeVisible();
+  await page.getByRole("button", { name: /^Stopped/ }).click();
+  await expect(page.getByText("No good reason to write to Elise")).toBeHidden();
+});
+
+test("a change to the playbook shows in the next draft", async ({ page }) => {
+  await page.goto("/playbook");
+  await button(page, "Edit: Who we are").click();
+  await page.getByLabel("Emails come from").fill("Noor");
+  await button(page, "Save").click();
+  await expect(page.getByText("Emails come from Noor")).toBeVisible();
+  await start(page, "Dana Whitlock", "Corvane Foods");
+  await expect(button(page, "Approve")).toBeEnabled();
+  await expect(page.getByText(/^Noor/)).toBeVisible();
+
+  await page.goto("/playbook");
+  await button(page, "Go back to the original playbook").click();
+  await button(page, "Throw them away").click();
+  await expect(page.getByText("Emails come from Sam")).toBeVisible();
+  await expect(button(page, /original playbook/)).toHaveCount(0);
+});
+
+test("a new record stops the next run", async ({ page }) => {
+  await page.goto("/playbook");
+  await button(page, "Add someone").click();
+  await page.getByLabel("Company").last().fill("Corvane Foods");
+  await page.getByLabel("What we know").selectOption("customer");
+  await button(page, "Add").last().click();
+  await expect(page.getByText("Everyone at Corvane Foods")).toBeVisible();
+  await start(page, "Dana Whitlock", "Corvane Foods");
+  await expect(
+    heading(page, "Corvane Foods is already a customer"),
+  ).toBeVisible();
+});
+
+test("a link can bring a prospect along", async ({ page }) => {
+  await page.goto("/how-it-works");
+  await page.getByRole("link", { name: /^Try it with Tomas/ }).click();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
+    "Tomas Reyes",
+  );
+});
+
+test("others may look at a run, but not decide", async ({ page, browser }) => {
+  await start(page, "Dana Whitlock", "Corvane Foods");
+  await expect(button(page, "Approve")).toBeEnabled();
+  const other = await (await browser.newContext()).newPage();
+  await other.goto(page.url());
+  await expect(heading(other, "Dana Whitlock")).toBeVisible();
+  await expect(button(other, "Approve")).toHaveCount(0);
+});
+
+test("a wrong link says so", async ({ page }) => {
+  await page.goto("/runs/nothing-here");
+  await expect(heading(page, "There is nothing here")).toBeVisible();
+});

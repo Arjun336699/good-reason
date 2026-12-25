@@ -177,7 +177,7 @@ function Clipping({
       className={`animate-arrive scroll-mt-6 rounded-sheet bg-sheet p-5 transition-shadow duration-200 ${isLit ? "shadow-[0_0_0_2px_var(--color-you)]" : picked ? "shadow-lifted" : "shadow-sheet"}`}
     >
       <div className="flex items-start gap-3">
-        <h3 className="flex-1 font-semibold">{finding.title}</h3>
+        <h2 className="flex-1 font-semibold">{finding.title}</h2>
         {note && <NoteNumber n={note} />}
       </div>
       <Quote item={item} />
@@ -326,7 +326,7 @@ function LeftOut({
       data-id={finding.id}
       className="animate-arrive border-l-2 border-line/50 pl-4"
     >
-      <h3 className="font-medium">{finding.title}</h3>
+      <h2 className="font-medium">{finding.title}</h2>
       <p className="font-quote text-[1.0625rem] leading-6 text-ink-2">
         “
         <span className={dropped ? "struck" : ""}>
