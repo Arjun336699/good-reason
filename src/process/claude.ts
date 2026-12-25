@@ -1,0 +1,327 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import type {
+  BetaContentBlock,
+  BetaMessage,
+  BetaMessageParam,
+  BetaToolUnion,
+} from "@anthropic-ai/sdk/resources/beta/messages/messages";
+import type { z } from "zod";
+import { costOf } from "./cost";
+import { completeItems } from "./partial-json";
+import { plainText } from "./rules/text";
+
+/**
+ * The only file that talks to Claude. Every AI step asks one question and gets back JSON
+ * that fits its schema, plus the pages Claude opened on the way. Those pages are what
+ * lets plain code check a quote afterwards.
+ */
+
+export type Page = { url: string; title: string | null; text: string };
+export type Hit = { url: string; title: string; age: string | null };
+
+export type Activity =
+  | { kind: "search"; query: string }
+  | { kind: "searched"; query: string; hits: Hit[] }
+  | { kind: "page"; page: Page }
+  | { kind: "page_failed"; url: string; problem: string };
+
+type Question<Schema extends z.ZodType> = {
+  system: string;
+  prompt: string;
+  schema: Schema;
+  effort: "low" | "medium" | "high";
+  /** How often Claude may search and open pages. Leave out for a question it can answer alone. */
+  web?: { searches: number; pages: number };
+  /**
+   * Called with each finished item of this top-level list while the answer is still coming
+   * in. A second attempt starts again at index 0.
+   */
+  list?: { key: string; onItem: (item: unknown, index: number) => void };
+  onActivity?: (activity: Activity) => void;
+  signal?: AbortSignal;
+};
+
+export type Answer<T> = {
+  value: T;
+  pages: Page[];
+  hits: Hit[];
+  costUsd: number;
+};
+
+/** A problem the rep should read, in plain words. */
+export class ClaudeProblem extends Error {
+  constructor(
+    message: string,
+    readonly costUsd = 0,
+    readonly worthRetrying = false,
+  ) {
+    super(message);
+    this.name = "ClaudeProblem";
+  }
+}
+
+export const model = () => process.env.CLAUDE_MODEL || "claude-opus-5-6";
+export const hasKey = () => Boolean(process.env.ANTHROPIC_API_KEY);
+
+const MAX_TOKENS = 16_000;
+const TOKENS_PER_PAGE = 9_000;
+const TIMEOUT_MS = 170_000;
+/** Claude pauses long searches. Each pause is resumed, up to this many times. */
+const MAX_PAUSES = 5;
+
+let client: Anthropic | undefined;
+
+export async function ask<Schema extends z.ZodType>(
+  question: Question<Schema>,
+): Promise<Answer<z.infer<Schema>>> {
+  let spent = 0;
+  // The rare answer that never fits the schema, or runs out of room, is worth one more try.
+  for (let attempt = 1; ; attempt++) {
+    const answer = await askOnce(question);
+    spent += answer.costUsd;
+    if (answer.value !== undefined) {
+      return { ...answer, value: answer.value, costUsd: spent };
+    }
+    if (attempt === 2) {
+      throw new ClaudeProblem(
+        "Claude's answer came back incomplete twice.",
+        spent,
+        true,
+      );
+    }
+  }
+}
+
+async function askOnce<Schema extends z.ZodType>(
+  question: Question<Schema>,
+): Promise<
+  Omit<Answer<z.infer<Schema>>, "value"> & { value?: z.infer<Schema> }
+> {
+  client ??= new Anthropic({ maxRetries: 3, timeout: TIMEOUT_MS });
+
+  const pages: Page[] = [];
+  const hits: Hit[] = [];
+  const messages: BetaMessageParam[] = [
+    { role: "user", content: question.prompt },
+  ];
+  let costUsd = 0;
+  let container: string | undefined;
+
+  try {
+    for (let pauses = 0; pauses <= MAX_PAUSES; pauses++) {
+      const stream = client.beta.messages.stream(
+        {
+          model: model(),
+          max_tokens: MAX_TOKENS,
+          system: question.system,
+          messages,
+          output_config: {
+            effort: question.effort,
+            // Only the schema: the helper's own parser would trip over notes between searches.
+            format: {
+              type: "json_schema",
+              schema: betaZodOutputFormat(question.schema).schema,
+            },
+          },
+          ...(question.web && {
+            tools: webTools(question.web),
+            cache_control: { type: "ephemeral" },
+          }),
+          ...(container && { container }),
+          // If a safety check stops Opus, another Claude model answers instead.
+          fallbacks: "default",
+          betas: ["server-side-fallback-2026-07-01"],
+        },
+        { signal: question.signal },
+      );
+
+      const queries = new Map<string, string>();
+      stream.on("contentBlock", (block) =>
+        report(block, queries, pages, hits, question.onActivity),
+      );
+      if (question.list) {
+        const { key, onItem } = question.list;
+        let sent = 0;
+        stream.on("text", (_, soFar) => {
+          const items = completeItems(soFar, key);
+          for (; sent < items.length; sent++) onItem(items[sent], sent);
+        });
+      }
+
+      const message = await stream.finalMessage();
+      costUsd += costOf(message.model, message.usage);
+
+      if (message.stop_reason === "pause_turn") {
+        messages.push({ role: "assistant", content: message.content });
+        container = message.container?.id;
+        continue;
+      }
+      if (message.stop_reason === "refusal") {
+        throw new ClaudeProblem(
+          "Claude declined to research this prospect.",
+          costUsd,
+        );
+      }
+      const value =
+        message.stop_reason === "end_turn"
+          ? readAnswer(message, question.schema)
+          : undefined;
+      return { value, pages, hits, costUsd };
+    }
+    return { pages, hits, costUsd };
+  } catch (error) {
+    throw explain(error, costUsd);
+  }
+}
+
+function webTools(limits: {
+  searches: number;
+  pages: number;
+}): BetaToolUnion[] {
+  return [
+    {
+      type: "web_search_20260318",
+      name: "web_search",
+      max_uses: limits.searches,
+      // "direct" keeps each search and page visible, so the live view can show them.
+      allowed_callers: ["direct"],
+    },
+    {
+      type: "web_fetch_20260318",
+      name: "web_fetch",
+      max_uses: limits.pages,
+      max_content_tokens: TOKENS_PER_PAGE,
+      allowed_callers: ["direct"],
+      // A page can't send Claude to an address of its choosing: only links from the rep
+      // and from search results may be opened.
+      url_sources: {
+        user_input: { type: "all" },
+        server_tool_results: {
+          type: "only",
+          tools: [{ type: "tool_reference", name: "web_search" }],
+        },
+      },
+    },
+  ];
+}
+
+const FETCH_PROBLEMS: Record<string, string> = {
+  url_not_accessible: "The site didn't let us in",
+  url_not_allowed: "The site doesn't allow this",
+  url_not_in_prior_context: "The address didn't come from a search",
+  unsupported_content_type: "Not a page we can read",
+  content_too_large: "The page is too big",
+  too_many_requests: "Too many requests",
+  max_uses_exceeded: "Reached the limit of pages for one run",
+};
+
+function report(
+  block: BetaContentBlock,
+  queries: Map<string, string>,
+  pages: Page[],
+  hits: Hit[],
+  tell: Question<z.ZodType>["onActivity"],
+) {
+  if (block.type === "server_tool_use") {
+    const input = block.input as { query?: string; url?: string };
+    queries.set(block.id, input.query ?? input.url ?? "");
+    if (block.name === "web_search" && input.query) {
+      tell?.({ kind: "search", query: input.query });
+    }
+  } else if (block.type === "web_search_tool_result") {
+    const found = Array.isArray(block.content)
+      ? block.content.map(({ url, title, page_age }) => ({
+          url,
+          title,
+          age: page_age,
+        }))
+      : [];
+    hits.push(...found);
+    tell?.({
+      kind: "searched",
+      query: queries.get(block.tool_use_id) ?? "",
+      hits: found,
+    });
+  } else if (block.type === "web_fetch_tool_result") {
+    const { content } = block;
+    if (content.type === "web_fetch_tool_result_error") {
+      tell?.({
+        kind: "page_failed",
+        url: queries.get(block.tool_use_id) ?? "",
+        problem: FETCH_PROBLEMS[content.error_code] ?? "The page didn't open",
+      });
+      return;
+    }
+    const { source, title } = content.content;
+    if (source.type !== "text") {
+      tell?.({
+        kind: "page_failed",
+        url: content.url,
+        problem: "A PDF, so its words can't be checked",
+      });
+      return;
+    }
+    const page = { url: content.url, title, text: plainText(source.data) };
+    pages.push(page);
+    tell?.({ kind: "page", page });
+  }
+}
+
+/** The JSON is in the last text block. Notes between searches come before it. */
+function readAnswer<Schema extends z.ZodType>(
+  message: BetaMessage,
+  schema: Schema,
+): z.infer<Schema> | undefined {
+  const text = message.content.findLast((block) => block.type === "text")?.text;
+  if (!text) return undefined;
+  try {
+    return schema.safeParse(JSON.parse(text)).data;
+  } catch {
+    return undefined;
+  }
+}
+
+function explain(error: unknown, costUsd: number): Error {
+  if (error instanceof ClaudeProblem) return error;
+  if (error instanceof Anthropic.APIUserAbortError) return error;
+  if (error instanceof Anthropic.AuthenticationError) {
+    return new ClaudeProblem("The Claude API key isn't valid.", costUsd);
+  }
+  if (error instanceof Anthropic.APIError) {
+    const detail = error.message;
+    if (/credit balance|billing/i.test(detail)) {
+      return new ClaudeProblem("The Claude account is out of credit.", costUsd);
+    }
+    if (/usage limit|spend limit/i.test(detail)) {
+      return new ClaudeProblem(
+        "The Claude account has reached its spending limit.",
+        costUsd,
+      );
+    }
+    if (
+      error instanceof Anthropic.RateLimitError ||
+      error instanceof Anthropic.InternalServerError
+    ) {
+      return new ClaudeProblem("Claude is busy right now.", costUsd, true);
+    }
+    if (error instanceof Anthropic.APIConnectionError) {
+      return new ClaudeProblem(
+        "The connection to Claude dropped.",
+        costUsd,
+        true,
+      );
+    }
+    console.error("Claude request failed", error.status, detail);
+    return new ClaudeProblem("Claude didn't accept the request.", costUsd);
+  }
+  if (error instanceof Anthropic.AnthropicError) {
+    console.error("Claude stream failed", error.message);
+    return new ClaudeProblem(
+      "The connection to Claude dropped.",
+      costUsd,
+      true,
+    );
+  }
+  return error instanceof Error ? error : new Error(String(error));
+}

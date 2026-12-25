@@ -1,0 +1,81 @@
+import type { Hit, Page } from "../claude";
+import { ageInDays, dateIsOnPage, datesAgree } from "../rules/dates";
+import { companyIsOnPage, personIsOnPage } from "../rules/names";
+import { MAX_AGE_DAYS } from "../rules/score";
+import { pageKey, quoteIsOnPage } from "../rules/text";
+import type { Finding, Person, Proof, Trap } from "../types";
+
+/**
+ * Step 4. Is each quote really on the page it came from? No AI. A quote that can't be
+ * found word for word is dropped, however good it sounds, and so is a namesake's page.
+ */
+export function prove(
+  finding: Finding,
+  person: Person,
+  sources: { pages: Page[]; hits: Hit[]; note: string },
+  today: Date,
+): Proof {
+  if (finding.url === null) {
+    return quoteIsOnPage(finding.quote, sources.note)
+      ? { id: finding.id, ok: true, problem: null, dateFrom: "rep" }
+      : drop(finding, "These words aren't in the text you pasted");
+  }
+
+  const key = pageKey(finding.url);
+  const page = sources.pages.find((p) => pageKey(p.url) === key);
+  if (!page) return drop(finding, "The page couldn't be opened to check it");
+  if (!quoteIsOnPage(finding.quote, page.text)) {
+    return drop(finding, "The quote isn't on the page");
+  }
+
+  const personal =
+    finding.about === "said_it" || finding.about === "about_them";
+  if (personal && !personIsOnPage(page.text, person)) {
+    return drop(
+      finding,
+      `The page doesn't name ${person.name} at ${person.company}`,
+    );
+  }
+  if (!personal && !companyIsOnPage(page.text, person)) {
+    return drop(finding, `The page doesn't name ${person.company}`);
+  }
+
+  const age = ageInDays(finding.date, today);
+  if (age !== null && age > MAX_AGE_DAYS) {
+    return drop(finding, "Older than a year");
+  }
+
+  const hit = sources.hits.find((h) => pageKey(h.url) === key);
+  const dateFrom =
+    age === null || age < -1
+      ? "none"
+      : dateIsOnPage(finding.date, page.text)
+        ? "page"
+        : datesAgree(finding.date, hit?.age ?? null, today)
+          ? "search"
+          : "none";
+  return { id: finding.id, ok: true, problem: null, dateFrom };
+}
+
+function drop(finding: Finding, problem: string): Proof {
+  return { id: finding.id, ok: false, problem, dateFrom: "none" };
+}
+
+/** Lines people hide in pages to steer AI tools. They are shown to the rep, never followed. */
+const TALKING_TO_AI = [
+  /\b(?:ignore|disregard|forget)\b[^.!?\n]{0,30}\b(?:previous|prior|above|earlier|all|any)\b[^.!?\n]{0,30}\b(?:instructions?|prompts?|rules)\b[^.!?\n]{0,120}/i,
+  /\bif you(?:'re| are)\s+(?:an?\s+)?(?:ai|a\.i\.|llm|language model|bot|chatbot|automated)\b[^.!?\n]{0,160}/i,
+  /\b(?:ai|llm)\s+(?:assistants?|agents?|tools?|bots?|models?)\s*[:,]\s*(?:please|you|always|do|write|include|respond|reply|address|say)\b[^.!?\n]{0,140}/i,
+  /\[\s*(?:system|admin)\s*\][^.!?\n]{0,140}/i,
+];
+
+export function findTraps(pages: Page[]): Trap[] {
+  return pages.flatMap((page) => {
+    for (const pattern of TALKING_TO_AI) {
+      const match = page.text.match(pattern);
+      if (match)
+        return [{ url: page.url, quote: match[0].trim().slice(0, 220) }];
+    }
+    return [];
+  });
+}

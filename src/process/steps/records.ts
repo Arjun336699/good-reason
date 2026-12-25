@@ -1,0 +1,102 @@
+import type { Contact } from "@/playbook/types";
+import { ageInDays } from "../rules/dates";
+import { sameCompany, sameName } from "../rules/names";
+import type { Stop } from "../types";
+
+/**
+ * Step 1. May we write to this person at all? Our own records answer that, before any
+ * money is spent on research. Plain code: "do not write" must never depend on a guess.
+ */
+
+/** A colleague's note this recent means the rep should talk to the colleague first. */
+const COLLEAGUE_DAYS = 90;
+
+export type RecordsAnswer =
+  | { stop: Stop; result: string; email: null }
+  | { stop: null; result: string; email: string | null };
+
+export function checkRecords(
+  prospect: { name: string; company: string },
+  contacts: Contact[],
+  today: Date,
+): RecordsAnswer {
+  const forPerson = contacts.filter(
+    (c) =>
+      sameName(c.name, prospect.name) &&
+      (c.standing === "do_not_write" ||
+        !prospect.company ||
+        sameCompany(c.company, prospect.company)),
+  );
+  const forCompany = contacts.filter(
+    (c) => c.name === "*" && sameCompany(c.company, prospect.company),
+  );
+  const matches = [...forPerson, ...forCompany];
+
+  const optedOut = matches.find((c) => c.standing === "do_not_write");
+  if (optedOut) {
+    const everyone = optedOut.name === "*";
+    const sameJob = sameCompany(optedOut.company, prospect.company);
+    return stop("On the do-not-write list", {
+      title: everyone
+        ? `${optedOut.company} asked us not to write`
+        : `${optedOut.name} asked us not to write`,
+      text: sameJob
+        ? `${on(optedOut.lastTouch)}${optedOut.note ?? ""} The process stops here and looks nothing up.`
+        : `${on(optedOut.lastTouch)}${optedOut.note ?? ""} They were at ${optedOut.company} then, and a no still counts after a change of job. Carry on only if this is someone else with the same name.`,
+      canOverride: !sameJob,
+    });
+  }
+
+  const customer = matches.find((c) => c.standing === "customer");
+  if (customer) {
+    return stop("Already a customer", {
+      title: `${customer.company} is already a customer`,
+      text: `${customer.note ?? ""} A cold email would look as if we don't know them.`,
+      canOverride: true,
+    });
+  }
+
+  const recent = matches.find((c) => {
+    const age = ageInDays(c.lastTouch, today);
+    return c.owner !== null && age !== null && age <= COLLEAGUE_DAYS;
+  });
+  if (recent) {
+    const age = ageInDays(recent.lastTouch, today) ?? 0;
+    const when =
+      age === 0 ? "today" : age === 1 ? "yesterday" : `${age} days ago`;
+    const who = recent.owner ?? "A colleague";
+    return stop(`${who} wrote ${when}`, {
+      title: `${who} wrote to ${recent.name === "*" ? recent.company : recent.name} ${when}`,
+      text: `${recent.note ?? ""} Two notes from the same company in one week look careless.`,
+      canOverride: true,
+    });
+  }
+
+  const email = forPerson.find((c) => c.email)?.email ?? null;
+  return {
+    stop: null,
+    result: matches.length
+      ? "In our records, and free to write to"
+      : "Not on the do-not-write list, and nobody here is in touch",
+    email,
+  };
+}
+
+function stop(result: string, detail: Stop): RecordsAnswer {
+  return {
+    stop: { ...detail, text: detail.text.replace(/\s+/g, " ").trim() },
+    result,
+    email: null,
+  };
+}
+
+function on(date: string | null): string {
+  if (!date) return "";
+  const day = new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  return `${day}: `;
+}

@@ -1,0 +1,250 @@
+/**
+ * The words this app thinks in. Shared by the process, the database and the screens,
+ * so nothing in this file may import server code.
+ */
+
+export const STEPS = [
+  "records",
+  "person",
+  "news",
+  "proof",
+  "reason",
+  "draft",
+  "review",
+] as const;
+export type Step = (typeof STEPS)[number];
+
+export type RunStatus =
+  | "queued"
+  | "working"
+  | "question" // waits for an answer from the rep
+  | "ready" // a draft waits for review
+  | "no_draft" // looked, and found no good reason to write
+  | "stopped" // our own records said no, or the rep dropped it
+  | "approved"
+  | "skipped"
+  | "failed";
+
+/** What the rep types in, or one row of an uploaded list. */
+export type Prospect = {
+  name: string;
+  company: string;
+  role: string;
+  /** Anything the rep already knows: a pasted post, a link, a remark. */
+  note: string;
+};
+
+export type Source = {
+  url: string;
+  title: string | null;
+  quote: string | null;
+  /** True only when code found the quote on a page that was opened in this run. */
+  checked: boolean;
+};
+
+export type Person = {
+  name: string;
+  firstName: string;
+  role: string;
+  company: string;
+  /** Other names pages use for the company, such as "Levi's" for Levi Strauss & Co. */
+  companyAliases: string[];
+  since: string | null;
+  source: Source | null;
+};
+
+/** Who or what a finding is about, from most to least personal. */
+export type About = "said_it" | "about_them" | "their_team" | "their_company";
+
+export type Finding = {
+  id: string; // F1, F2, …
+  about: About;
+  title: string;
+  summary: string;
+  quote: string;
+  /** Null when the rep pasted the text. */
+  url: string | null;
+  publisher: string;
+  date: string | null; // YYYY-MM-DD, YYYY-MM or YYYY
+};
+
+export type Proof = {
+  id: string;
+  ok: boolean;
+  /** Why the finding was dropped, in plain words. */
+  problem: string | null;
+  /** Where the date was confirmed. "none" means nobody could confirm it. */
+  dateFrom: "page" | "search" | "rep" | "none";
+};
+
+export type Link = "names_it" | "makes_it_likely" | "none";
+
+export type OffLimits =
+  | "job_cuts"
+  | "legal_trouble"
+  | "money_trouble"
+  | "accident"
+  | "scandal"
+  | "health"
+  | "family"
+  | "politics";
+
+export type Points = {
+  story: number;
+  link: number;
+  fresh: number;
+  total: number;
+};
+
+export type Judgement = {
+  id: string;
+  problemId: string | null;
+  link: Link;
+  why: string;
+  offLimits: OffLimits | null;
+  points: Points;
+  /** Null when the finding may be used as the reason to write. */
+  ruledOut: string | null;
+};
+
+/** Recent bad news that the draft must stay away from. */
+export type Caution = {
+  kind: OffLimits;
+  what: string;
+  findingId: string | null;
+  avoid: string[];
+};
+
+/** Text on a page that was written for AI tools, not for people. */
+export type Trap = { url: string; quote: string };
+
+export type Sentence = {
+  text: string;
+  /** F1 = a finding, P1 = a proof point, "rep" = typed by the rep, null = no claim. */
+  source: string | null;
+};
+
+export type Check = {
+  id: string;
+  label: string;
+  ok: boolean;
+  detail: string | null;
+};
+
+export type ColdRead = {
+  couldGoToAnyone: boolean;
+  readsAs: "homework" | "sales" | "automated" | "flattery";
+  toFix: string | null;
+};
+
+export type Draft = {
+  version: number;
+  reasonId: string;
+  subject: string;
+  greeting: string;
+  sentences: Sentence[];
+  signOff: string;
+  checks: Check[];
+  coldRead: ColdRead | null;
+  /** What was wrong with the first attempt, when the process rewrote it. */
+  rewroteBecause: string[];
+  /** What the rep asked for, when the rep asked for a new version. */
+  askedFor: string | null;
+  editedByRep: boolean;
+};
+
+export type QuestionOption = {
+  id: string;
+  label: string;
+  detail: string;
+  url: string | null;
+};
+
+export type Question = {
+  kind: "moved" | "same_name" | "not_found";
+  title: string;
+  text: string;
+  source: Source | null;
+  options: QuestionOption[];
+  /** Set when the rep may type a detail instead of picking an option. */
+  textLabel: string | null;
+};
+
+export type NoDraft = {
+  why: "nothing_found" | "too_weak" | "bad_time";
+  title: string;
+  text: string;
+  bestId: string | null;
+  lookAgainOn: string | null;
+};
+
+export type Stop = {
+  title: string;
+  text: string;
+  /** The rep may carry on after a colleague's note, never after an opt-out. */
+  canOverride: boolean;
+};
+
+export type EventBody =
+  /** `keep` is set when the step adds to what an earlier look found. */
+  | { kind: "step_started"; keep?: boolean }
+  | {
+      kind: "step_finished";
+      result: string;
+      tone: "good" | "ask" | "stop" | "plain";
+    }
+  | { kind: "prospect"; prospect: Prospect; why: string | null }
+  | { kind: "search"; query: string }
+  | { kind: "searched"; query: string; hits: number }
+  | {
+      kind: "page";
+      url: string;
+      title: string | null;
+      ok: boolean;
+      problem: string | null;
+    }
+  | { kind: "person"; person: Person }
+  | { kind: "finding"; finding: Finding }
+  | { kind: "proof"; proof: Proof }
+  | { kind: "judged"; judgement: Judgement }
+  | { kind: "picked"; id: string }
+  | { kind: "caution"; caution: Caution }
+  | { kind: "trap"; trap: Trap }
+  | { kind: "writing"; attempt: number; problems: string[] }
+  | { kind: "draft"; draft: Draft }
+  | { kind: "question"; question: Question }
+  | { kind: "answer"; text: string }
+  | { kind: "no_draft"; noDraft: NoDraft }
+  | { kind: "stopped"; stop: Stop }
+  | {
+      kind: "decision";
+      decision: "approved" | "skipped";
+      edited: boolean;
+      reason: string | null;
+    }
+  | { kind: "failed"; message: string }
+  | { kind: "retry" };
+
+export type RunEvent = {
+  seq: number;
+  at: string;
+  step: Step;
+  body: EventBody;
+};
+
+/** The run as a list needs it: one row, no detail. */
+export type RunSummary = {
+  id: string;
+  status: RunStatus;
+  prospect: Prospect;
+  /** The reason in one line, or why there is no draft. */
+  headline: string | null;
+  /** The first sentence of the draft, for the list of outputs. */
+  opening: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+  workedMs: number;
+  costUsd: number;
+  approvedAsWritten: boolean | null;
+  recordedOn: string | null;
+};

@@ -1,0 +1,199 @@
+import { z } from "zod";
+import type { Playbook } from "@/playbook/types";
+import { ageInDays } from "../rules/dates";
+import { byStrength, CAUTION_DAYS, ruledOut, score } from "../rules/score";
+import { WORDS_TO_AVOID } from "../rules/sensitive";
+import type {
+  Caution,
+  Finding,
+  Judgement,
+  NoDraft,
+  Person,
+  Proof,
+} from "../types";
+
+/**
+ * Step 5. Which finding is a good reason to write? Claude labels each proven finding.
+ * It never sees a score. Code turns the labels into points and picks.
+ */
+
+export const ReasonAnswer = z.object({
+  findings: z.array(
+    z.object({
+      id: z.string(),
+      about: z.enum(["said_it", "about_them", "their_team", "their_company"]),
+      problem_id: z
+        .string()
+        .nullable()
+        .describe("The one problem it touches, or null"),
+      link: z
+        .enum(["names_it", "makes_it_likely", "none"])
+        .describe(
+          "names_it: the source itself talks about this problem. makes_it_likely: an event that usually brings this problem within months. none: you would have to stretch.",
+        ),
+      why: z
+        .string()
+        .describe(
+          "For the rep: why this matters to this person now, in at most 20 plain words",
+        ),
+      off_limits: z
+        .enum([
+          "job_cuts",
+          "legal_trouble",
+          "money_trouble",
+          "accident",
+          "scandal",
+          "health",
+          "family",
+          "politics",
+        ])
+        .nullable()
+        .describe(
+          "Set if opening a sales email with this would be in bad taste",
+        ),
+    }),
+  ),
+  words_to_avoid: z
+    .array(z.string())
+    .describe(
+      "If there is bad news: up to 6 words or short phrases that would read badly to this person right now. Otherwise empty.",
+    ),
+});
+export type ReasonAnswer = z.infer<typeof ReasonAnswer>;
+
+export function reasonSystem(playbook: Playbook): string {
+  return `You judge findings about a person before a sales rep writes to them. For each one, say whether it has anything to do with a problem we solve, and whether it would be decent to open an email with it. A real person will get an email on the strength of your answer, so be strict.
+
+What we sell
+${playbook.whatWeDo}
+
+Problems we solve
+${playbook.problems.map((p) => `- ${p.id}: ${p.name}. ${p.signs}`).join("\n")}
+
+How to judge
+- Go by the quote, not by the title. The title was written by someone who wanted it to matter.
+- "names_it" needs the source itself to talk about the problem. A new job, a deal or good results are at most "makes_it_likely".
+- "none" is a common and useful answer.
+- "about" says whose story it is. Use "said_it" only for the person's own words.
+- Anything built on someone's bad day is off limits, also when we could help with it. That includes job cuts, lawsuits, breaches, missed results, and trouble with controls or audits.`;
+}
+
+export function reasonPrompt(person: Person, findings: Finding[]): string {
+  return `Person: ${person.name}, ${person.role} at ${person.company}
+
+Findings
+${findings
+  .map(
+    (f) => `${f.id} (${f.publisher}, ${f.date ?? "no date"})
+Title: ${f.title}
+What happened: ${f.summary}
+Quote: "${f.quote}"`,
+  )
+  .join("\n\n")}`;
+}
+
+export function judge(
+  findings: Finding[],
+  proofs: Proof[],
+  answer: ReasonAnswer,
+  today: Date,
+): Judgement[] {
+  return findings
+    .map((finding): Judgement => {
+      const label = answer.findings.find((l) => l.id === finding.id);
+      const proof = proofs.find((p) => p.id === finding.id);
+      const about = label?.about ?? finding.about;
+      const link = label?.problem_id ? label.link : "none";
+      const points = score(
+        finding,
+        { about, link },
+        proof?.dateFrom !== "none",
+        today,
+      );
+      const offLimits = label?.off_limits ?? null;
+      return {
+        id: finding.id,
+        problemId: label?.problem_id ?? null,
+        link,
+        why: label?.why ?? "",
+        offLimits,
+        points,
+        ruledOut: ruledOut(points, link, offLimits),
+      };
+    })
+    .sort(byStrength);
+}
+
+export function pickReason(judgements: Judgement[]): Judgement | null {
+  return judgements.find((j) => j.ruledOut === null) ?? null;
+}
+
+/** The most recent bad news, if it is fresh enough to still hurt. */
+export function findCaution(
+  findings: Finding[],
+  judgements: Judgement[],
+  answer: ReasonAnswer,
+  today: Date,
+): Caution | null {
+  const bad = judgements
+    .filter((j) => j.offLimits !== null)
+    .map((j) => ({
+      judgement: j,
+      finding: findings.find((f) => f.id === j.id),
+    }))
+    .filter(({ finding }) => {
+      const age = ageInDays(finding?.date ?? null, today);
+      return age === null || age <= CAUTION_DAYS;
+    })
+    .sort((a, b) =>
+      (b.finding?.date ?? "").localeCompare(a.finding?.date ?? ""),
+    )[0];
+  if (!bad?.finding || !bad.judgement.offLimits) return null;
+  const kind = bad.judgement.offLimits;
+  return {
+    kind,
+    what: bad.finding.title,
+    findingId: bad.finding.id,
+    avoid: [...new Set([...WORDS_TO_AVOID[kind], ...answer.words_to_avoid])],
+  };
+}
+
+/** Why there will be no draft, and what the rep can do instead. */
+export function explainNoDraft(
+  person: Person,
+  findings: Finding[],
+  judgements: Judgement[],
+  lookAgainOn: string,
+): NoDraft {
+  const best = judgements.find((j) => j.offLimits === null) ?? null;
+  const onlyBadNews = judgements.length > 0 && best === null;
+
+  if (onlyBadNews) {
+    return {
+      why: "bad_time",
+      title: `Not a good time to write to ${person.firstName}`,
+      text: `The only recent news is bad news, and an email now would look like we're using it.`,
+      bestId: null,
+      lookAgainOn,
+    };
+  }
+  if (best === null) {
+    return {
+      why: "nothing_found",
+      title: `No good reason to write to ${person.firstName} yet`,
+      text:
+        findings.length === 0
+          ? "Nothing from the last 12 months is about this person, their team or a change at their company that touches what we do."
+          : "Nothing that was found could be proven on its own page.",
+      bestId: null,
+      lookAgainOn,
+    };
+  }
+  return {
+    why: "too_weak",
+    title: `No good reason to write to ${person.firstName} yet`,
+    text: "Something was found, but nothing strong enough. A thin reason reads as an excuse to sell.",
+    bestId: best.id,
+    lookAgainOn,
+  };
+}

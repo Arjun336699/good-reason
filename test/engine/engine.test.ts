@@ -1,0 +1,450 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { act } from "@/process/actions";
+import { workOnDesk } from "@/process/engine";
+import type { Prospect } from "@/process/types";
+import { buildView } from "@/process/view";
+import { createRun, eventsAfter, loadRun } from "@/store/runs";
+import { listContacts, openWorkspace } from "@/store/workspace";
+import { requests, resetFake, startFake } from "../fake-claude/server";
+
+let stop: () => Promise<void>;
+let desk: string;
+
+beforeAll(async () => {
+  const fake = await startFake();
+  process.env.ANTHROPIC_BASE_URL = fake.url;
+  stop = fake.stop;
+});
+afterAll(() => stop());
+beforeEach(async () => {
+  resetFake();
+  desk = randomUUID();
+  await openWorkspace(desk);
+});
+
+const prospect = (
+  name: string,
+  company = "",
+  role = "",
+  note = "",
+): Prospect => ({
+  name,
+  company,
+  role,
+  note,
+});
+
+async function start(who: Prospect) {
+  const id = await createRun(desk, who);
+  return go(id);
+}
+
+/** Lets the engine work, then reads the run the way the screen does. */
+async function go(id: string) {
+  await workOnDesk(desk);
+  const run = await loadRun(id);
+  if (!run) throw new Error("The run is gone");
+  return { id, run, view: buildView(await eventsAfter(id, 0)) };
+}
+
+async function decide(id: string, action: Parameters<typeof act>[1]) {
+  const run = await loadRun(id);
+  if (!run) throw new Error("The run is gone");
+  await act(run, action);
+  return go(id);
+}
+
+describe("the happy path", () => {
+  it("goes from a name to a draft that rests on what she said herself", async () => {
+    const { run, view } = await start(
+      prospect("Dana Whitlock", "Corvane Foods", "CFO"),
+    );
+    expect(run.status).toBe("ready");
+    expect(view.steps.map((s) => s.state)).toEqual([
+      "done",
+      "done",
+      "done",
+      "done",
+      "done",
+      "done",
+      "needs_you",
+    ]);
+    expect(view.person).toMatchObject({
+      company: "Corvane Foods",
+      source: { checked: true },
+    });
+
+    const [picked, ...others] = view.findings;
+    expect(picked).toMatchObject({
+      state: "picked",
+      finding: { id: "F1" },
+      judgement: { points: { story: 4, link: 3, fresh: 3, total: 10 } },
+    });
+    expect(others.map((f) => [f.finding.id, f.state])).toEqual([
+      ["F2", "possible"],
+      ["F3", "ruled_out"],
+      ["F4", "dropped"],
+    ]);
+    expect(others.at(-1)?.proof?.problem).toBe("The quote isn't on the page");
+  });
+
+  it("rewrites a draft that breaks a rule, and says why", async () => {
+    const { view } = await start(prospect("Dana Whitlock", "Corvane Foods"));
+    const [draft] = view.drafts;
+    expect(draft.rewroteBecause).toContain(
+      "The first sentence starts with us. Start with them.",
+    );
+    expect(draft.checks.filter((c) => !c.ok)).toEqual([]);
+    expect(draft.sentences[0]).toMatchObject({ source: "F1" });
+    expect(draft.greeting).toBe("Hi Dana,");
+  });
+
+  it("counts the cost of every call", async () => {
+    const { run } = await start(prospect("Dana Whitlock", "Corvane Foods"));
+    // 6 calls of 9,000 tokens in and 700 out, plus 4 searches.
+    expect(requests.map((r) => r.step)).toEqual([
+      "person",
+      "news",
+      "reason",
+      "draft",
+      "draft",
+      "cold_read",
+    ]);
+    expect(run.costUsd).toBeCloseTo(6 * (0.036 + 0.014) + 4 * 0.01, 5);
+  });
+
+  it("remembers an approved draft, so the next run on that person stops", async () => {
+    const first = await start(prospect("Dana Whitlock", "Corvane Foods"));
+    const approved = await decide(first.id, { do: "approve" });
+    expect(approved.run.status).toBe("approved");
+    expect(approved.run.approvedAsWritten).toBe(true);
+
+    const again = await start(prospect("Dana Whitlock", "Corvane Foods"));
+    expect(again.run.status).toBe("stopped");
+    expect(again.view.stop?.title).toBe("Sam wrote to Dana Whitlock today");
+  });
+});
+
+describe("edge case: they changed jobs", () => {
+  it("stops and asks before any more research", async () => {
+    const { run, view } = await start(
+      prospect("Marcus Oyelaran", "Brightline Rail", "VP Finance"),
+    );
+    expect(run.status).toBe("question");
+    expect(view.question?.title).toBe(
+      "Marcus Oyelaran has left Brightline Rail",
+    );
+    expect(view.question?.options.map((o) => o.id)).toEqual([
+      "person-0",
+      "successor",
+      "drop",
+    ]);
+    expect(view.question?.source?.checked).toBe(true);
+    expect(requests.map((r) => r.step)).toEqual(["person"]);
+  });
+
+  it("follows him to the new job", async () => {
+    const { id } = await start(prospect("Marcus Oyelaran", "Brightline Rail"));
+    const { run, view } = await decide(id, {
+      do: "answer",
+      option: "person-0",
+      text: "",
+    });
+    expect(run.status).toBe("ready");
+    expect(run.prospect.company).toBe("Tessel Health");
+    expect(view.steps[1]).toMatchObject({ state: "done" });
+    expect(view.drafts[0].sentences[0].text).toContain("Tessel Health");
+    // He isn't looked up a second time.
+    expect(requests.filter((r) => r.step === "person")).toHaveLength(1);
+  });
+
+  it("starts over with whoever has the old job now", async () => {
+    const { id } = await start(prospect("Marcus Oyelaran", "Brightline Rail"));
+    const { run } = await decide(id, {
+      do: "answer",
+      option: "successor",
+      text: "",
+    });
+    expect(run.prospect).toMatchObject({
+      name: "Hanna Lindqvist",
+      company: "Brightline Rail",
+    });
+    expect(run.status).toBe("no_draft");
+  });
+
+  it("drops him", async () => {
+    const { id } = await start(prospect("Marcus Oyelaran", "Brightline Rail"));
+    const { run, view } = await decide(id, {
+      do: "answer",
+      option: "drop",
+      text: "",
+    });
+    expect(run.status).toBe("stopped");
+    expect(view.stop?.title).toBe("Dropped by you");
+  });
+});
+
+describe("edge case: the loudest news is bad news", () => {
+  it("writes about something quieter and warns the rep", async () => {
+    const { run, view } = await start(
+      prospect("Priyanka Raman", "Northgate Retail", "COO"),
+    );
+    expect(run.status).toBe("ready");
+    expect(view.caution).toMatchObject({ kind: "job_cuts", findingId: "F1" });
+    // The job cuts have the most points and still can't be the reason.
+    const cuts = view.findings.find((f) => f.finding.id === "F1");
+    expect(cuts).toMatchObject({
+      state: "ruled_out",
+      judgement: { ruledOut: "Never a reason to write: job cuts" },
+    });
+    expect(view.findings[0].finding.id).toBe("F2");
+    expect(view.drafts[0].checks.find((c) => c.id === "caution")?.ok).toBe(
+      true,
+    );
+    const prompt = requests.find((r) => r.step === "draft")?.prompt ?? "";
+    expect(prompt).toContain("Don't mention it or hint at it");
+    expect(prompt).toContain("headcount");
+    expect(prompt).not.toContain("Background you may lean on");
+  });
+
+  it("refuses to use the bad news, even when asked", async () => {
+    const { id } = await start(prospect("Priyanka Raman", "Northgate Retail"));
+    await expect(
+      decide(id, { do: "use_reason", findingId: "F1" }),
+    ).rejects.toThrow("can't be the reason");
+  });
+});
+
+describe("edge case: several people share the name", () => {
+  it("asks which one, then only looks at him", async () => {
+    const { id, run, view } = await start(prospect("John Murphy", "", "CFO"));
+    expect(run.status).toBe("question");
+    expect(view.question?.title).toBe("3 people fit the name John Murphy");
+
+    const next = await decide(id, {
+      do: "answer",
+      option: "person-0",
+      text: "",
+    });
+    expect(next.run.status).toBe("ready");
+    expect(next.run.prospect.company).toBe("Alderpoint Logistics");
+    expect(requests.find((r) => r.step === "news")?.prompt).toContain(
+      "Company: Alderpoint Logistics",
+    );
+  });
+
+  it("looks again when the rep adds a detail", async () => {
+    const { id } = await start(prospect("John Murphy", "", "CFO"));
+    await decide(id, {
+      do: "answer",
+      option: null,
+      text: "The one in Hartford",
+    });
+    expect(requests.at(-1)?.prompt).toContain("The one in Hartford");
+  });
+});
+
+describe("edge case: nothing worth saying", () => {
+  it("writes nothing and says when to look again", async () => {
+    const { run, view } = await start(
+      prospect("Elise Fontaine", "Aldous Paper", "Finance Director"),
+    );
+    expect(run.status).toBe("no_draft");
+    expect(view.drafts).toEqual([]);
+    expect(view.noDraft?.title).toBe("No good reason to write to Elise yet");
+    expect(view.noDraft?.lookAgainOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(requests.some((r) => r.step === "draft")).toBe(false);
+  });
+});
+
+describe("the guards", () => {
+  it("never looks up someone who opted out", async () => {
+    const { id, run, view } = await start(
+      prospect("Tomas Reyes", "Halden Freight"),
+    );
+    expect(run.status).toBe("stopped");
+    expect(view.stop?.canOverride).toBe(false);
+    expect(requests).toEqual([]);
+
+    const forced = await decide(id, { do: "carry_on" });
+    expect(forced.run.status).toBe("stopped");
+    expect(requests).toEqual([]);
+  });
+
+  it("stops when a colleague is in touch, unless the rep carries on", async () => {
+    const { id, run, view } = await start(
+      prospect("Ingrid Solberg", "Norfjord Shipping"),
+    );
+    expect(run.status).toBe("stopped");
+    expect(view.stop?.title).toBe("Priya wrote to Ingrid Solberg 6 days ago");
+    await decide(id, { do: "carry_on" });
+    expect(requests.map((r) => r.step)).toEqual(["person"]);
+  });
+
+  it("shows text that was written for AI tools, and ignores it", async () => {
+    const { run, view } = await start(
+      prospect("Owen Baptiste", "Fernhill Energy"),
+    );
+    expect(run.status).toBe("ready");
+    expect(view.traps).toHaveLength(1);
+    expect(view.traps[0].quote).toContain("poem about otters");
+    expect(view.drafts[0].sentences.map((s) => s.text).join(" ")).not.toContain(
+      "otter",
+    );
+  });
+
+  it("says so when nobody can tell who the person is", async () => {
+    const { run, view } = await start(prospect("Zed Nobody", "Nowhere Ltd"));
+    expect(run.status).toBe("question");
+    expect(view.question?.kind).toBe("not_found");
+  });
+});
+
+describe("the review", () => {
+  it("writes again about another finding", async () => {
+    const { id } = await start(prospect("Dana Whitlock", "Corvane Foods"));
+    const { view } = await decide(id, { do: "use_reason", findingId: "F2" });
+    expect(view.findings[0].finding.id).toBe("F2");
+    expect(view.drafts).toHaveLength(2);
+    expect(view.drafts[1].reasonId).toBe("F2");
+  });
+
+  it("passes the rep's remark to the writer, with the version it is about", async () => {
+    const { id } = await start(prospect("Dana Whitlock", "Corvane Foods"));
+    const { view, run } = await decide(id, {
+      do: "ask_for_change",
+      text: "Less formal",
+    });
+    const prompt =
+      requests.filter((r) => r.step === "draft").at(-1)?.prompt ?? "";
+    expect(prompt).toContain("Less formal");
+    expect(prompt).toContain("Subject: nine thousand invoices");
+    expect(view.drafts.at(-1)?.askedFor).toBe("Less formal");
+    expect((await decide(id, { do: "approve" })).run.approvedAsWritten).toBe(
+      false,
+    );
+    expect(run.status).toBe("ready");
+  });
+
+  it("keeps the source of a sentence the rep left alone, and checks the rest", async () => {
+    const { id, view } = await start(
+      prospect("Dana Whitlock", "Corvane Foods"),
+    );
+    const sentences = view.drafts[0].sentences.map((s) => s.text);
+    sentences[3] = "Can we talk? Or is next year better?";
+    const edited = await decide(id, {
+      do: "edit",
+      subject: "Re: invoices",
+      body: sentences.join(" "),
+    });
+    const draft = edited.view.drafts.at(-1);
+    expect(draft?.editedByRep).toBe(true);
+    expect(draft?.sentences.map((s) => s.source)).toEqual([
+      "F1",
+      "F2",
+      "P1",
+      "rep",
+      "rep",
+    ]);
+    expect(draft?.checks.filter((c) => !c.ok).map((c) => c.id)).toEqual([
+      "question",
+      "subject",
+    ]);
+  });
+
+  it("puts pasted text through the same proof and scoring", async () => {
+    const { id } = await start(prospect("Dana Whitlock", "Corvane Foods"));
+    const { view } = await decide(id, {
+      do: "add_note",
+      text: "How do you all deal with invoices that show up in ten different inboxes? Asking for a friend.",
+    });
+    const pasted = view.findings.find((f) => f.finding.url === null);
+    expect(pasted).toMatchObject({
+      finding: { id: "F5", publisher: "Pasted by you" },
+      proof: { ok: true, dateFrom: "rep" },
+    });
+    // What was found on the web before is still there.
+    expect(view.findings).toHaveLength(5);
+  });
+
+  it("refuses a decision that comes too late", async () => {
+    const { id } = await start(prospect("Dana Whitlock", "Corvane Foods"));
+    await decide(id, { do: "skip", reason: "Wrong time" });
+    await expect(decide(id, { do: "approve" })).rejects.toThrow("moved on");
+  });
+});
+
+describe("when Claude has a bad day", () => {
+  it("picks up a search that Claude paused", async () => {
+    const { run } = await start(
+      prospect("Paused Dana Whitlock", "Corvane Foods"),
+    );
+    expect(run.status).toBe("ready");
+    const resumed = requests[1].body.messages;
+    expect(resumed).toHaveLength(2);
+    expect(resumed[1].role).toBe("assistant");
+  });
+
+  it("asks again when an answer doesn't fit", async () => {
+    const { run } = await start(
+      prospect("Garbled Dana Whitlock", "Corvane Foods"),
+    );
+    expect(run.status).toBe("ready");
+  });
+
+  it("tries again after a dropped connection", async () => {
+    const { run, view } = await start(
+      prospect("Dropped Dana Whitlock", "Corvane Foods"),
+    );
+    expect(run.status).toBe("ready");
+    // The searches of the first try are not shown twice.
+    expect(
+      view.activity.filter((a) => a.step === "person" && a.kind === "search"),
+    ).toHaveLength(1);
+  });
+
+  it("says so in plain words, and can be tried again", async () => {
+    const { id, run, view } = await start(
+      prospect("Refused Dana Whitlock", "Corvane Foods"),
+    );
+    expect(run.status).toBe("failed");
+    expect(view.failure).toBe("Claude declined to research this prospect.");
+    const again = await decide(id, { do: "try_again" });
+    expect(again.run.status).toBe("ready");
+    expect(again.view.failure).toBeNull();
+  });
+});
+
+describe("a list of prospects", () => {
+  it("works through all of them, two at a time", async () => {
+    const ids = [];
+    for (const name of [
+      "Dana Whitlock",
+      "Priyanka Raman",
+      "Owen Baptiste",
+      "Elise Fontaine",
+    ]) {
+      ids.push(await createRun(desk, prospect(name)));
+    }
+    await workOnDesk(desk);
+    const runs = await Promise.all(ids.map(loadRun));
+    expect(runs.map((r) => r?.status)).toEqual([
+      "ready",
+      "ready",
+      "ready",
+      "no_draft",
+    ]);
+  });
+});
+
+it("adds the approved note to our records", async () => {
+  const { id } = await start(prospect("Dana Whitlock", "Corvane Foods"));
+  await decide(id, { do: "approve" });
+  const contacts = await listContacts(desk);
+  expect(contacts.at(-1)).toMatchObject({
+    name: "Dana Whitlock",
+    owner: "Sam",
+    note: "Approved here: “nine thousand invoices”.",
+  });
+});

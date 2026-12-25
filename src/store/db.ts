@@ -1,0 +1,118 @@
+import "server-only";
+
+/**
+ * One small door to Postgres. With DATABASE_URL set (Neon, on Vercel) it uses that. Without
+ * it, a Postgres that runs inside Node keeps its files in .data, so the app starts on any
+ * laptop with nothing to install.
+ */
+export interface Db {
+  query<Row>(sql: string, params?: unknown[]): Promise<Row[]>;
+}
+
+const SCHEMA = `
+create table if not exists workspace (
+  id text primary key,
+  playbook jsonb not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists contact (
+  id text primary key,
+  workspace_id text not null references workspace(id) on delete cascade,
+  name text not null,
+  company text not null,
+  email text,
+  standing text not null,
+  owner text,
+  last_touch text,
+  note text,
+  created_at timestamptz not null default now()
+);
+create index if not exists contact_by_workspace on contact (workspace_id);
+
+create table if not exists run (
+  id text primary key,
+  workspace_id text not null references workspace(id) on delete cascade,
+  status text not null,
+  prospect jsonb not null,
+  state jsonb not null,
+  headline text,
+  opening text,
+  approved_as_written boolean,
+  cost_usd double precision not null default 0,
+  worked_ms integer not null default 0,
+  attempt integer not null default 0,
+  lease_until timestamptz,
+  recorded_on text,
+  created_at timestamptz not null default now(),
+  finished_at timestamptz
+);
+create index if not exists run_by_workspace on run (workspace_id, created_at desc);
+
+create table if not exists event (
+  run_id text not null references run(id) on delete cascade,
+  seq integer not null,
+  at timestamptz not null,
+  step text not null,
+  body jsonb not null,
+  primary key (run_id, seq)
+);
+
+create table if not exists spend (
+  day text primary key,
+  usd double precision not null default 0
+);
+`;
+
+const shared = globalThis as typeof globalThis & { goodReasonDb?: Promise<Db> };
+
+export function db(): Promise<Db> {
+  shared.goodReasonDb ??= connect().catch((error) => {
+    shared.goodReasonDb = undefined;
+    throw error;
+  });
+  return shared.goodReasonDb;
+}
+
+async function connect(): Promise<Db> {
+  const url = process.env.DATABASE_URL;
+  if (!url && process.env.VERCEL) throw new MissingDatabase();
+  return url ? connectToServer(url) : openLocal();
+}
+
+export class MissingDatabase extends Error {
+  constructor() {
+    super("DATABASE_URL is not set");
+    this.name = "MissingDatabase";
+  }
+}
+
+async function connectToServer(url: string): Promise<Db> {
+  const { Pool } = await import("pg");
+  const pool = new Pool({
+    connectionString: url,
+    max: 5,
+    idleTimeoutMillis: 10_000,
+  });
+  pool.on("error", (error) =>
+    console.error("Database connection", error.message),
+  );
+  await pool.query(SCHEMA);
+  return {
+    query: async <Row>(sql: string, params: unknown[] = []) =>
+      (await pool.query(sql, params)).rows as Row[],
+  };
+}
+
+async function openLocal(): Promise<Db> {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const { mkdir } = await import("node:fs/promises");
+  const dir = process.env.LOCAL_DATABASE_DIR || ".data/postgres";
+  if (!dir.startsWith("memory://")) await mkdir(dir, { recursive: true });
+  const lite = await PGlite.create(dir);
+  await lite.exec(SCHEMA);
+  return {
+    query: async <Row>(sql: string, params: unknown[] = []) =>
+      (await lite.query<Row>(sql, params)).rows,
+  };
+}
