@@ -31,6 +31,28 @@ test("a pasted list is worked through, with doubles and gaps left out", async ({
   await expect(page.getByText("No good reason to write to Elise")).toBeHidden();
 });
 
+test("a rep works through the drafts, strongest reason first", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await button(page, "Paste a list instead").click();
+  await page
+    .getByLabel(/^Your list/)
+    .fill(
+      "Priyanka Raman, Northgate Retail, COO\nDana Whitlock, Corvane Foods, CFO",
+    );
+  await button(page, "Look into 2 prospects").click();
+  await expect(heading(page, "2 waiting for you")).toBeVisible();
+  await expect(
+    page.getByRole("listitem").filter({ hasText: / of 10/ }),
+  ).toHaveText([/Dana Whitlock/, /Priyanka Raman/]);
+
+  await page.getByRole("link", { name: "Dana Whitlock" }).click();
+  await button(page, "Approve").click();
+  await page.getByRole("link", { name: /^Up next/ }).click();
+  await expect(heading(page, "Priyanka Raman")).toBeVisible();
+});
+
 test("a change to the playbook shows in the next draft", async ({ page }) => {
   await page.goto("/playbook");
   await button(page, "Edit: Who we are").click();

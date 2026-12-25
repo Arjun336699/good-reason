@@ -1,6 +1,13 @@
 import "server-only";
-import type { RunEvent, RunSummary } from "@/process/types";
-import { eventsAfter, loadRun, type Run, toSummary } from "@/store/runs";
+import { byImportance } from "@/process/order";
+import type { RunEvent, RunStatus, RunSummary } from "@/process/types";
+import {
+  eventsAfter,
+  listRuns,
+  loadRun,
+  type Run,
+  toSummary,
+} from "@/store/runs";
 import { deskId } from "./desk";
 
 /** What the run page needs: where the run stands, and what happened since the last look. */
@@ -11,7 +18,18 @@ export type RunForScreen = {
   email: string | null;
   /** Anyone with the link may look. Only the desk it belongs to may decide. */
   mine: boolean;
+  /** Once this run needs nothing more: the next draft to review, strongest reason first. */
+  next: RunSummary | null;
 };
+
+const DONE: RunStatus[] = ["approved", "skipped", "stopped", "no_draft"];
+
+async function nextDraft(run: Run): Promise<RunSummary | null> {
+  const drafts = (await listRuns(run.workspaceId)).filter(
+    ({ id, status }) => status === "ready" && id !== run.id,
+  );
+  return drafts.sort(byImportance)[0] ?? null;
+}
 
 export async function loadRunForScreen(
   id: string,
@@ -27,6 +45,7 @@ export async function loadRunForScreen(
       events: await eventsAfter(id, after),
       email: mine ? run.state.email : null,
       mine,
+      next: mine && DONE.includes(run.status) ? await nextDraft(run) : null,
     },
   };
 }

@@ -1,11 +1,18 @@
 "use client";
 
-import { ArrowLeft, Play, SkipForward, Square, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Play,
+  SkipForward,
+  Square,
+  Trash2,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { hostOf, linkToQuote } from "@/process/rules/text";
-import { isGoing, type Person } from "@/process/types";
+import { isGoing, type Person, type RunSummary } from "@/process/types";
 import type { RunForScreen } from "@/server/run-for-screen";
 import { day, duration, money } from "../format";
 import { Button } from "../kit";
@@ -105,9 +112,30 @@ export function RunScreen({
           ) : (
             <EmptySheet run={run} />
           )}
+          {run.next && run.caughtUp && <UpNext next={run.next} />}
         </section>
       </div>
     </>
+  );
+}
+
+/** From one decision straight to the next, without a detour over the desk. */
+function UpNext({ next }: { next: RunSummary }) {
+  const { name, company } = next.prospect;
+  return (
+    <Link
+      href={`/runs/${next.id}`}
+      className="group mt-4 flex animate-arrive items-center gap-4 rounded-sheet bg-sheet px-6 py-4 shadow-sheet hover:bg-you-soft/40"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block text-small text-ink-2">Up next</span>
+        <span className="block">
+          <span className="font-semibold">{name}</span>, {company}
+        </span>
+        <span className="block truncate text-ink-2">{next.headline}</span>
+      </span>
+      <ArrowRight aria-hidden className="size-4 shrink-0 text-you" />
+    </Link>
   );
 }
 

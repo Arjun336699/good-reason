@@ -2,6 +2,7 @@
 
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
+import { byImportance } from "@/process/order";
 import { MOST_POINTS } from "@/process/rules/score";
 import {
   isGoing,
@@ -19,16 +20,6 @@ const NEXT: Partial<Record<RunStatus, string>> = {
   failed: "Look at it",
   no_draft: "Look again",
 };
-
-const TURN: RunStatus[] = ["ready", "question", "no_draft", "failed"];
-
-/** Drafts come first, the one with the strongest reason on top. */
-function byImportance(a: RunSummary, b: RunSummary): number {
-  return (
-    TURN.indexOf(a.status) - TURN.indexOf(b.status) ||
-    (b.points ?? 0) - (a.points ?? 0)
-  );
-}
 
 /** Everything that isn't finished: what is being worked on, and what waits for the rep. */
 export function OnYourDesk({ runs }: { runs: RunSummary[] }) {
