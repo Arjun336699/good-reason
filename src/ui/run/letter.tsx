@@ -14,7 +14,7 @@ import type { Draft, Finding, Sentence } from "@/process/types";
 import { count, day } from "../format";
 import { Button, inputClass, Problem, Spinner } from "../kit";
 import { type Lit, NoteNumber } from "./evidence";
-import { Review } from "./review";
+import { Careful, Review } from "./review";
 import type { FollowedRun } from "./use-run";
 
 /** Numbers the sources in the order the letter leans on them, like footnotes. */
@@ -39,60 +39,73 @@ type Props = {
 
 export function Letter({ run, draft, onVersion, notes, lit }: Props) {
   const [editing, setEditing] = useState(false);
-  const { drafts, prospect } = run.view;
+  const [read, setRead] = useState(false);
+  const { drafts, prospect, caution } = run.view;
   const newest = draft === drafts.at(-1);
   const to = prospect ?? run.summary.prospect;
+  const careful =
+    caution !== null && run.summary.status === "ready" && run.mine;
 
   return (
-    <article className="animate-arrive rounded-sheet bg-sheet shadow-lifted">
-      <header className="border-b border-rule px-6 py-4">
-        <div className="flex items-start gap-4">
-          <dl className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
-            <dt className="text-ink-3">To</dt>
-            <dd className="truncate">
-              {run.email ?? [to.name, to.company].filter(Boolean).join(", ")}
-            </dd>
-            {!editing && (
-              <>
-                <dt className="text-ink-3">Subject</dt>
-                <dd className="font-semibold">{draft.subject}</dd>
-              </>
-            )}
-          </dl>
-          {drafts.length > 1 && !editing && (
-            <Versions drafts={drafts} draft={draft} onVersion={onVersion} />
-          )}
-        </div>
-      </header>
-      {editing ? (
-        <Editor run={run} draft={draft} onDone={() => setEditing(false)} />
-      ) : (
-        <>
-          <Body draft={draft} notes={notes} lit={lit} />
-          <Sources
-            draft={draft}
-            findings={run.view.findings.map((f) => f.finding)}
-            notes={notes}
-            lit={lit}
-          />
-          <Checks draft={draft} />
-          {newest ? (
-            <Review run={run} draft={draft} onEdit={() => setEditing(true)} />
-          ) : (
-            <p className="border-t border-rule px-6 py-4 text-small text-ink-2">
-              This is an older version.{" "}
-              <button
-                type="button"
-                className="text-you hover:underline"
-                onClick={() => onVersion(drafts.length)}
-              >
-                Go to the newest one
-              </button>
-            </p>
-          )}
-        </>
+    <div className="space-y-4">
+      {careful && (
+        <Careful run={run} read={read} onRead={() => setRead(!read)} />
       )}
-    </article>
+      <article className="animate-arrive rounded-sheet bg-sheet shadow-lifted">
+        <header className="border-b border-rule px-6 py-4">
+          <div className="flex items-start gap-4">
+            <dl className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
+              <dt className="text-ink-3">To</dt>
+              <dd className="truncate">
+                {run.email ?? [to.name, to.company].filter(Boolean).join(", ")}
+              </dd>
+              {!editing && (
+                <>
+                  <dt className="text-ink-3">Subject</dt>
+                  <dd className="font-semibold">{draft.subject}</dd>
+                </>
+              )}
+            </dl>
+            {drafts.length > 1 && !editing && (
+              <Versions drafts={drafts} draft={draft} onVersion={onVersion} />
+            )}
+          </div>
+        </header>
+        {editing ? (
+          <Editor run={run} draft={draft} onDone={() => setEditing(false)} />
+        ) : (
+          <>
+            <Body draft={draft} notes={notes} lit={lit} />
+            <Sources
+              draft={draft}
+              findings={run.view.findings.map((f) => f.finding)}
+              notes={notes}
+              lit={lit}
+            />
+            <Checks draft={draft} />
+            {newest ? (
+              <Review
+                run={run}
+                draft={draft}
+                onEdit={() => setEditing(true)}
+                readWithCare={!careful || read}
+              />
+            ) : (
+              <p className="border-t border-rule px-6 py-4 text-small text-ink-2">
+                This is an older version.{" "}
+                <button
+                  type="button"
+                  className="text-you hover:underline"
+                  onClick={() => onVersion(drafts.length)}
+                >
+                  Go to the newest one
+                </button>
+              </p>
+            )}
+          </>
+        )}
+      </article>
+    </div>
   );
 }
 

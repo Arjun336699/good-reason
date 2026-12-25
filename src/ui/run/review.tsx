@@ -12,8 +12,14 @@ import type { FollowedRun } from "./use-run";
 
 type Props = { run: FollowedRun; draft: Draft };
 
+type ReviewProps = Props & {
+  onEdit: () => void;
+  /** False while there is bad news the rep hasn't thought about yet. */
+  readWithCare: boolean;
+};
+
 /** Step 7. Nothing leaves this page unless a person says so, and even then they send it. */
-export function Review({ run, draft, onEdit }: Props & { onEdit: () => void }) {
+export function Review({ run, draft, onEdit, readWithCare }: ReviewProps) {
   const { decision, decidedAt } = run.view;
   if (decision?.decision === "approved") {
     return <Approved run={run} draft={draft} at={decidedAt} />;
@@ -46,7 +52,14 @@ export function Review({ run, draft, onEdit }: Props & { onEdit: () => void }) {
       </Foot>
     );
   }
-  return <Decide run={run} draft={draft} onEdit={onEdit} />;
+  return (
+    <Decide
+      run={run}
+      draft={draft}
+      onEdit={onEdit}
+      readWithCare={readWithCare}
+    />
+  );
 }
 
 function Foot({ children }: { children: ReactNode }) {
@@ -56,71 +69,69 @@ function Foot({ children }: { children: ReactNode }) {
 const CHANGES = ["Shorter", "Less formal", "Ask a different question"];
 const REASONS = ["Not worth writing about", "Wrong person", "Wrong moment"];
 
-function Decide({ run, draft, onEdit }: Props & { onEdit: () => void }) {
+function Decide({ run, draft, onEdit, readWithCare }: ReviewProps) {
   const [open, setOpen] = useState<"change" | "skip" | null>(null);
-  const [read, setRead] = useState(false);
-  const { caution } = run.view;
   const allowed = canAct(run) && run.busy === null;
 
   return (
-    <>
-      {caution && (
-        <Careful run={run} read={read} onRead={() => setRead(!read)} />
-      )}
-      {/* Always in reach, however long the letter and its checks are. */}
-      <div className="sticky bottom-0 rounded-b-sheet border-t border-rule bg-sheet px-6 py-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            look="main"
-            disabled={!allowed || (caution !== null && !read)}
-            busy={run.busy === "approve"}
-            onClick={() => run.act({ do: "approve" })}
-          >
-            Approve
-          </Button>
-          <Button disabled={!allowed} onClick={onEdit}>
-            Edit
-          </Button>
-          <Button
-            disabled={!allowed}
-            aria-expanded={open === "change"}
-            onClick={() => setOpen(open === "change" ? null : "change")}
-          >
-            Ask for a change
-          </Button>
-          <Button
-            look="quiet"
-            disabled={!allowed}
-            aria-expanded={open === "skip"}
-            onClick={() => setOpen(open === "skip" ? null : "skip")}
-          >
-            Skip
-          </Button>
-        </div>
-        {open === "change" && (
-          <SayWhat
-            key={draft.version}
-            label="What should change?"
-            ideas={CHANGES}
-            send="Write it again"
-            busy={run.busy === "ask_for_change"}
-            disabled={!allowed}
-            onSend={(text) => run.act({ do: "ask_for_change", text })}
-          />
-        )}
-        {open === "skip" && (
-          <SayWhat
-            label="Why not?"
-            ideas={REASONS}
-            send="Skip"
-            busy={run.busy === "skip"}
-            disabled={!allowed}
-            onSend={(reason) => run.act({ do: "skip", reason })}
-          />
-        )}
-        <Problem>{run.problem}</Problem>
+    // Always in reach, however long the letter and its checks are.
+    <div className="sticky bottom-0 rounded-b-sheet border-t border-rule bg-sheet px-4 py-4 sm:px-6">
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <Button
+          look="main"
+          disabled={!allowed || !readWithCare}
+          busy={run.busy === "approve"}
+          onClick={() => run.act({ do: "approve" })}
+        >
+          Approve
+        </Button>
+        <Button disabled={!allowed} onClick={onEdit}>
+          Edit
+        </Button>
+        <Button
+          disabled={!allowed}
+          aria-expanded={open === "change"}
+          onClick={() => setOpen(open === "change" ? null : "change")}
+        >
+          Ask for a change
+        </Button>
+        <Button
+          look="quiet"
+          disabled={!allowed}
+          aria-expanded={open === "skip"}
+          onClick={() => setOpen(open === "skip" ? null : "skip")}
+        >
+          Skip
+        </Button>
       </div>
-    </>
+      {open === "change" && (
+        <SayWhat
+          key={draft.version}
+          label="What should change?"
+          ideas={CHANGES}
+          send="Write it again"
+          busy={run.busy === "ask_for_change"}
+          disabled={!allowed}
+          onSend={(text) => run.act({ do: "ask_for_change", text })}
+        />
+      )}
+      {open === "skip" && (
+        <SayWhat
+          label="Why not?"
+          ideas={REASONS}
+          send="Skip"
+          busy={run.busy === "skip"}
+          disabled={!allowed}
+          onSend={(reason) => run.act({ do: "skip", reason })}
+        />
+      )}
+      {!readWithCare && (
+        <p className="mt-2 text-small text-ink-2">
+          Approve opens once you have ticked the box above the letter.
+        </p>
+      )}
+      <Problem>{run.problem}</Problem>
+    </div>
   );
 }
 
@@ -182,7 +193,7 @@ function SayWhat({
 }
 
 /** Bad news at the company: the draft avoids it, and the rep has to know why. */
-function Careful({
+export function Careful({
   run,
   read,
   onRead,
@@ -198,7 +209,7 @@ function Careful({
   )?.finding;
   const when = finding?.date ? describeAge(finding.date, new Date()) : null;
   return (
-    <div className="mx-6 mb-5 rounded-control bg-stop-soft p-4">
+    <div className="animate-arrive rounded-sheet bg-stop-soft px-6 py-4">
       <p className="flex items-start gap-2 font-semibold">
         <TriangleAlert
           aria-hidden
@@ -208,8 +219,8 @@ function Careful({
       </p>
       <p className="mt-1">
         {caution.what}
-        {when && `, ${when}`}. The draft stays away from it. Read it once more
-        as {person?.firstName ?? "they"} would, right after that news.
+        {when && `, ${when}`}. The draft stays away from it. Read it the way{" "}
+        {person?.firstName ?? "they"} would, right after that news.
       </p>
       <label className="mt-3 flex w-fit cursor-pointer items-center gap-2 font-medium">
         <input

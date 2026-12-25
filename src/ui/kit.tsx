@@ -19,7 +19,7 @@ const LOOKS = {
 
 const SIZES = {
   small: "min-h-8 px-3 text-small",
-  normal: "min-h-10 px-4",
+  normal: "min-h-10 px-3 max-sm:text-small sm:px-4",
 } as const;
 
 type Looks = {
