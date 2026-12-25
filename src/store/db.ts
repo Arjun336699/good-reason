@@ -92,12 +92,18 @@ async function connect(): Promise<Db> {
 }
 
 async function connectToServer(url: string): Promise<Db> {
-  const { Pool } = await import("pg");
+  const [{ Pool }, { attachDatabasePool }] = await Promise.all([
+    import("pg"),
+    import("@vercel/functions"),
+  ]);
   const pool = new Pool({
     connectionString: url,
     max: 5,
-    idleTimeoutMillis: 10_000,
+    idleTimeoutMillis: 5_000,
   });
+  // Vercel freezes a server when nobody needs it. This closes idle connections before that,
+  // so the next request doesn't wake up holding a dead one.
+  attachDatabasePool(pool);
   pool.on("error", (error) =>
     console.error("Database connection", error.message),
   );
