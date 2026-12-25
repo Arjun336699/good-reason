@@ -29,6 +29,7 @@ import {
   draftSystem,
   greeting,
   problemsOf,
+  proofsUsed,
   rewritePrompt,
   signOff,
   toColdRead,
@@ -106,18 +107,23 @@ const STAGES: Record<Stage, (work: Work) => Promise<Result>> = {
   draft,
 };
 
-/** Works through one desk's waiting runs until there are none left. */
-export async function workOnDesk(workspaceId: string): Promise<void> {
+/**
+ * Works through one desk's waiting runs. The answer says whether time ran out first, so
+ * that some may still be waiting.
+ */
+export async function workOnDesk(workspaceId: string): Promise<boolean> {
   const started = Date.now();
   const worker = async () => {
     while (Date.now() - started < START_BEFORE_MS) {
       const run = await claimNext(workspaceId);
-      if (!run) return;
+      if (!run) return false;
       await workOnRun(run);
     }
+    return true;
   };
   // Two lanes at most. claimNext makes sure that they never take the same run.
-  await Promise.all([worker(), worker()]);
+  const ranOutOfTime = await Promise.all([worker(), worker()]);
+  return ranOutOfTime.includes(true);
 }
 
 async function workOnRun(run: Run): Promise<void> {
@@ -543,6 +549,7 @@ async function write(
     reasonId: brief.reason.id,
     greeting: greeting(brief.person),
     signOff: signOff(playbook),
+    proofs: proofsUsed(text.sentences, playbook.proofs),
     checks,
     coldRead: null,
     rewroteBecause: [],

@@ -1,17 +1,11 @@
 import "server-only";
 import { EventLog, type Progress, type Run, saveRun } from "@/store/runs";
 import { addContact, getPlaybook } from "@/store/workspace";
+import { readBody } from "./letter";
 import { checkDraft } from "./rules/draft-checks";
-import { splitSentences } from "./rules/text";
 import type { Stage } from "./state";
-import type {
-  Draft,
-  EventBody,
-  Prospect,
-  RunStatus,
-  Sentence,
-  Step,
-} from "./types";
+import { proofsUsed } from "./steps/draft";
+import type { Draft, EventBody, Prospect, RunStatus, Step } from "./types";
 
 /**
  * What a person can do to a run. Each action checks that the run is still in a state where
@@ -258,11 +252,7 @@ async function edit(run: Run, subject: string, body: string): Promise<void> {
   const { person, judgements, findings, caution } = run.state;
   if (!last || !person) throw new NotNow("There is no draft to edit.");
 
-  // Sentences the rep left alone keep their source. The rest are the rep's own words.
-  const sentences = splitSentences(body).map(
-    (text): Sentence =>
-      last.sentences.find((s) => s.text === text) ?? { text, source: "rep" },
-  );
+  const sentences = readBody(body, last.sentences);
   if (sentences.length === 0) throw new NotNow("The draft can't be empty.");
   const usable = judgements.filter((j) => !j.offLimits).map((j) => j.id);
   const changed: Draft = {
@@ -270,6 +260,7 @@ async function edit(run: Run, subject: string, body: string): Promise<void> {
     version: last.version + 1,
     subject: subject.trim(),
     sentences,
+    proofs: proofsUsed(sentences, last.proofs),
     checks: checkDraft(
       { subject: subject.trim(), sentences },
       {

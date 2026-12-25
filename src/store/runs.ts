@@ -103,6 +103,17 @@ export async function createRun(
   return id;
 }
 
+/** Runs this desk started in the last 24 hours. The examples it came with don't count. */
+export async function runsToday(workspaceId: string): Promise<number> {
+  const rows = await (await db()).query<{ n: number }>(
+    `select count(*)::int as n from run
+      where workspace_id = $1 and recorded_on is null
+        and created_at > now() - interval '24 hours'`,
+    [workspaceId],
+  );
+  return rows[0].n;
+}
+
 export async function loadRun(id: string): Promise<Run | null> {
   const rows = await (await db()).query<Row>(
     "select * from run where id = $1",
@@ -136,12 +147,14 @@ export async function eventsAfter(
 }
 
 /** Work that nobody is doing: new runs, and runs whose worker died. */
-export function needsWorker(run: Run): boolean {
-  return (
-    run.status === "queued" ||
-    (run.status === "working" &&
-      (!run.leaseUntil || new Date(run.leaseUntil).getTime() < Date.now()))
+const NEEDS_WORKER = `(status = 'queued' or (status = 'working' and (lease_until is null or lease_until < now())))`;
+
+export async function deskNeedsWorker(workspaceId: string): Promise<boolean> {
+  const rows = await (await db()).query(
+    `select 1 from run where workspace_id = $1 and ${NEEDS_WORKER} limit 1`,
+    [workspaceId],
   );
+  return rows.length > 0;
 }
 
 /** Takes the next run in line, so that no two workers ever hold the same one. */
@@ -154,7 +167,7 @@ export async function claimNext(workspaceId: string): Promise<Run | null> {
       where id = (
         select id from run
          where workspace_id = $1
-           and (status = 'queued' or (status = 'working' and (lease_until is null or lease_until < now())))
+           and ${NEEDS_WORKER}
            and (select count(*) from run
                  where workspace_id = $1 and status = 'working' and lease_until >= now()) < ${PARALLEL}
          order by created_at

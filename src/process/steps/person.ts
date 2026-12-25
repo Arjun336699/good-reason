@@ -139,8 +139,15 @@ export function decidePerson(
     source: null,
     options: people.map((p, index) => ({
       id: `person-${index}`,
-      label: `${p.name}, ${p.role}, ${p.company}`,
-      detail: p.tell_apart,
+      label: p.company,
+      detail: [
+        [sameName(p.name, prospect.name) ? "" : p.name, p.role]
+          .filter(Boolean)
+          .join(", "),
+        p.tell_apart,
+      ]
+        .filter(Boolean)
+        .join(". "),
       url: p.url || null,
     })),
     textLabel: "None of these? Add a detail that tells them apart",

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Playbook } from "@/playbook/types";
+import { breakIntoParagraphs } from "../letter";
 import { describeAge } from "../rules/dates";
 import type {
   Caution,
@@ -127,9 +128,20 @@ function showDraft(draft: Pick<Draft, "subject" | "sentences">): string {
 }
 
 export function toSentences(answer: DraftAnswer): Sentence[] {
-  return answer.sentences
-    .map((s) => ({ text: s.text.trim(), source: s.source?.trim() || null }))
-    .filter((s) => s.text !== "");
+  return breakIntoParagraphs(
+    answer.sentences
+      .map((s) => ({ text: s.text.trim(), source: s.source?.trim() || null }))
+      .filter((s) => s.text !== ""),
+  );
+}
+
+export function proofsUsed(
+  sentences: Sentence[],
+  proofs: Draft["proofs"],
+): Draft["proofs"] {
+  return proofs
+    .filter((p) => sentences.some((s) => s.source === p.id))
+    .map(({ id, quote, url }) => ({ id, quote, url }));
 }
 
 export function greeting(person: Person): string {

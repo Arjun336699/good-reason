@@ -67,7 +67,7 @@ export function checkRecords(
     const who = recent.owner ?? "A colleague";
     return stop(`${who} wrote ${when}`, {
       title: `${who} wrote to ${recent.name === "*" ? recent.company : recent.name} ${when}`,
-      text: `${recent.note ?? ""} Two notes from the same company in one week look careless.`,
+      text: `${recent.note ?? ""} Check with them first, so that two of us don't write to the same person.`,
       canOverride: true,
     });
   }

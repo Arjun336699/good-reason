@@ -1,3 +1,5 @@
+import type { ProofPoint } from "@/playbook/types";
+
 /**
  * The words this app thinks in. Shared by the process, the database and the screens,
  * so nothing in this file may import server code.
@@ -24,6 +26,10 @@ export type RunStatus =
   | "approved"
   | "skipped"
   | "failed";
+
+/** The process is busy with it, or will be soon. */
+export const isGoing = (status: RunStatus): boolean =>
+  status === "queued" || status === "working";
 
 /** What the rep types in, or one row of an uploaded list. */
 export type Prospect = {
@@ -122,6 +128,7 @@ export type Sentence = {
   text: string;
   /** F1 = a finding, P1 = a proof point, "rep" = typed by the rep, null = no claim. */
   source: string | null;
+  newParagraph?: boolean;
 };
 
 export type Check = {
@@ -144,6 +151,8 @@ export type Draft = {
   greeting: string;
   sentences: Sentence[];
   signOff: string;
+  /** The proof points it uses, as they were when it was written. */
+  proofs: Pick<ProofPoint, "id" | "quote" | "url">[];
   checks: Check[];
   coldRead: ColdRead | null;
   /** What was wrong with the first attempt, when the process rewrote it. */

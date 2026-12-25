@@ -1,1 +1,143 @@
 @import "tailwindcss";
+
+/*
+ * Three pens on a desk. Each colour means one thing, everywhere:
+ *   marker  proven: code found these words on the page
+ *   you     yours: something to decide, or something to click
+ *   stop    don't: struck out, or handle with care
+ */
+@theme {
+  --color-*: initial;
+  --color-desk: #eceff1;
+  --color-sheet: #ffffff;
+  --color-ink: #12161a;
+  --color-ink-2: #454f58;
+  --color-ink-3: #5f6a74;
+  --color-rule: #d6dce1;
+  --color-line: #87919b;
+  --color-marker: #e2ff46;
+  --color-you: #2340dd;
+  --color-you-dark: #182fae;
+  --color-you-soft: #e8ecff;
+  --color-stop: #c4261d;
+  --color-stop-soft: #fdecea;
+
+  --font-*: initial;
+  --font-sans:
+    var(--font-sans-latin), var(--font-sans-more), system-ui, sans-serif;
+  --font-quote: var(--font-quote-latin), var(--font-quote-more), Georgia, serif;
+
+  --text-*: initial;
+  --text-small: 0.8125rem;
+  --text-small--line-height: 1.125rem;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.4375rem;
+  --text-lead: 1.0625rem;
+  --text-lead--line-height: 1.625rem;
+  --text-title: 1.375rem;
+  --text-title--line-height: 1.75rem;
+  --text-title--letter-spacing: -0.012em;
+  --text-display: 2.125rem;
+  --text-display--line-height: 2.375rem;
+  --text-display--letter-spacing: -0.024em;
+
+  --radius-*: initial;
+  --radius-control: 0.5rem;
+  --radius-sheet: 0.75rem;
+
+  --shadow-*: initial;
+  --shadow-sheet:
+    0 1px 2px rgb(18 22 26 / 0.06), 0 6px 20px rgb(18 22 26 / 0.05);
+  --shadow-lifted:
+    0 2px 4px rgb(18 22 26 / 0.08), 0 14px 36px rgb(18 22 26 / 0.12);
+
+  --breakpoint-*: initial;
+  --breakpoint-sm: 40rem;
+  --breakpoint-md: 52rem;
+  --breakpoint-wide: 72rem;
+
+  --animate-arrive: arrive 320ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  --animate-turn: turn 900ms linear infinite;
+
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+  @keyframes turn {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    background: var(--color-desk);
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-you);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--color-you-soft);
+  }
+}
+
+/* Words that were found on their page. The stroke runs from line to line, like a marker. */
+@utility marked {
+  background:
+    linear-gradient(var(--color-marker), var(--color-marker)) 0 62% / 100% 82%
+    no-repeat;
+  border-radius: 0.2em;
+  padding-inline: 0.12em;
+}
+
+/* A quote that isn't on its page is struck out by hand, not hidden. */
+@utility struck {
+  background:
+    linear-gradient(var(--color-stop), var(--color-stop)) 0 56% / 100% 1.5px
+    no-repeat;
+}
+
+@utility drawn {
+  animation: draw 620ms cubic-bezier(0.45, 0.1, 0.3, 1) backwards;
+}
+
+@keyframes draw {
+  from {
+    background-size: 0 82%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
+}

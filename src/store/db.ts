@@ -1,4 +1,5 @@
 import "server-only";
+import { io } from "next/cache";
 
 /**
  * One small door to Postgres. With DATABASE_URL set (Neon, on Vercel) it uses that. Without
@@ -66,7 +67,9 @@ create table if not exists spend (
 
 const shared = globalThis as typeof globalThis & { goodReasonDb?: Promise<Db> };
 
-export function db(): Promise<Db> {
+export async function db(): Promise<Db> {
+  // Tells Next.js that nothing from here on can be prepared before somebody asks.
+  await io();
   shared.goodReasonDb ??= connect().catch((error) => {
     shared.goodReasonDb = undefined;
     throw error;
