@@ -148,6 +148,7 @@ const CASES: {
     does: "About one in eight sales leaders changes jobs within a year, so lists go stale. It asks if you want to write to them about the new job, or to whoever took over the old one.",
   },
   {
+    id: "bad_news",
     when: "The loudest news is bad news",
     does: "Job cuts and lawsuits are the first thing a search finds, and the worst thing to open with. It looks for another reason, keeps words that would sting out of the draft, and warns you. If there is only bad news, it says to wait.",
   },
@@ -157,6 +158,7 @@ const CASES: {
     does: "It shows who fits, each with the page that says so, and asks which one you mean. The best email to the wrong person is still the wrong email.",
   },
   {
+    id: "nothing_to_say",
     when: "There is nothing worth saying",
     does: "It writes nothing. It tells you what it looked at, and brings the prospect back to your desk after three months.",
   },

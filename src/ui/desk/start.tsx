@@ -62,43 +62,41 @@ export function Start({ asked, canStart, onStarted }: Props) {
           How it works
         </Link>
       </p>
-      <div className="mt-6 grid grid-cols-1 items-start gap-x-12 gap-y-8 wide:grid-cols-[minmax(0,1fr)_19rem]">
-        <div className="rounded-sheet bg-sheet p-5 shadow-lifted sm:p-6">
-          {many ? (
-            <Many
-              text={list}
-              onText={setList}
-              busy={busy}
-              canStart={canStart}
-              onStart={start}
-              onSwitch={() => setMany(false)}
-            />
-          ) : (
-            <One
-              value={one}
-              onChange={setOne}
-              busy={busy}
-              canStart={canStart}
-              onStart={() => start([one])}
-              onSwitch={() => setMany(true)}
-            />
-          )}
-          <Problem>{problem}</Problem>
-          {!canStart && (
-            <p className="mt-3 text-small text-ink-2">
-              New runs need a Claude key, and none is set yet. In Vercel, add
-              ANTHROPIC_API_KEY under Settings, Environment Variables, and
-              redeploy.
-            </p>
-          )}
-        </div>
-        <Examples
-          onPick={(prospect) => {
-            setMany(false);
-            setOne(prospect);
-          }}
-        />
+      <div className="mt-6 rounded-sheet bg-sheet p-5 shadow-lifted sm:p-6">
+        {many ? (
+          <Many
+            text={list}
+            onText={setList}
+            busy={busy}
+            canStart={canStart}
+            onStart={start}
+            onSwitch={() => setMany(false)}
+          />
+        ) : (
+          <One
+            value={one}
+            onChange={setOne}
+            busy={busy}
+            canStart={canStart}
+            onStart={() => start([one])}
+            onSwitch={() => setMany(true)}
+          />
+        )}
+        <Problem>{problem}</Problem>
+        {!canStart && (
+          <p className="mt-3 text-small text-ink-2">
+            New runs need a Claude key, and none is set yet. In Vercel, add
+            ANTHROPIC_API_KEY under Settings, Environment Variables, and
+            redeploy.
+          </p>
+        )}
       </div>
+      <Examples
+        onPick={(prospect) => {
+          setMany(false);
+          setOne(prospect);
+        }}
+      />
     </section>
   );
 }
@@ -106,13 +104,13 @@ export function Start({ asked, canStart, onStarted }: Props) {
 /** One prospect for each way a run can go. A click fills in the form, no more. */
 function Examples({ onPick }: { onPick: (prospect: Prospect) => void }) {
   return (
-    <section aria-labelledby="examples">
+    <section aria-labelledby="examples" className="mt-6">
       <h2 id="examples" className="font-semibold">
         Or try one of these
       </h2>
-      <ul className="mt-2 border-t border-line/40">
+      <ul className="mt-2 grid grid-cols-1 gap-x-10 md:grid-cols-2 wide:grid-cols-3">
         {EXAMPLES.map(({ id, situation, prospect }) => (
-          <li key={id} className="border-b border-line/40">
+          <li key={id} className="border-t border-line/40">
             <button
               type="button"
               className="group w-full py-2 text-left"

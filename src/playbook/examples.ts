@@ -1,11 +1,40 @@
 import type { Prospect } from "@/process/types";
 
-/** Prospects to try, one for each way a run can go. */
+/**
+ * Prospects to try, one for each way a run can go.
+ * All but the last are real people, picked from the news on 26 December 2026.
+ */
 export const EXAMPLES: {
-  id: "moved" | "same_name" | "do_not_write";
+  id:
+    | "good_reason"
+    | "bad_news"
+    | "moved"
+    | "same_name"
+    | "nothing_to_say"
+    | "do_not_write";
   situation: string;
   prospect: Prospect;
 }[] = [
+  {
+    id: "good_reason",
+    situation: "Someone with something to say",
+    prospect: {
+      name: "Julie Haase",
+      company: "Liberty Mutual",
+      role: "CFO",
+      note: "",
+    },
+  },
+  {
+    id: "bad_news",
+    situation: "A company in bad news",
+    prospect: {
+      name: "Christian Lown",
+      company: "Allstate",
+      role: "CFO",
+      note: "",
+    },
+  },
   {
     id: "moved",
     situation: "Someone who changes jobs",
@@ -19,7 +48,17 @@ export const EXAMPLES: {
   {
     id: "same_name",
     situation: "A name that many share",
-    prospect: { name: "John Murphy", company: "", role: "CFO", note: "" },
+    prospect: { name: "David Johnson", company: "", role: "CFO", note: "" },
+  },
+  {
+    id: "nothing_to_say",
+    situation: "News that has nothing to do with us",
+    prospect: {
+      name: "Don Janezic",
+      company: "Bigelow Tea",
+      role: "Executive Vice President",
+      note: "",
+    },
   },
   {
     id: "do_not_write",
