@@ -4,7 +4,7 @@ import { ArrowRight, ArrowUpRight, CalendarClock } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { hostOf, linkToQuote } from "@/process/rules/text";
 import type { NoDraft, Question, Stop } from "@/process/types";
-import { day } from "../format";
+import { day, isDue } from "../format";
 import { Button, inputClass, Problem } from "../kit";
 import type { FollowedRun } from "./use-run";
 
@@ -174,9 +174,22 @@ export function NoDraftCard({ run, noDraft }: Props & { noDraft: NoDraft }) {
       {noDraft.lookAgainOn && (
         <p className="mt-3 flex items-center gap-2 text-ink-2">
           <CalendarClock aria-hidden className="size-4 shrink-0" />
-          Worth another look around {day(noDraft.lookAgainOn)}.
+          {isDue(noDraft.lookAgainOn)
+            ? "It's time for another look."
+            : `This comes back to your desk on ${day(noDraft.lookAgainOn)}.`}
         </p>
       )}
+      <Button
+        look={
+          noDraft.lookAgainOn && isDue(noDraft.lookAgainOn) ? "main" : "other"
+        }
+        className="mt-5"
+        disabled={!canAct(run) || run.summary.status !== "no_draft"}
+        busy={run.busy === "look_again"}
+        onClick={() => run.act({ do: "look_again" })}
+      >
+        Look again now
+      </Button>
       <AddNote run={run} />
       <Problem>{run.problem}</Problem>
     </Card>

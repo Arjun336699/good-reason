@@ -42,6 +42,7 @@ const Action = z.discriminatedUnion("do", [
   z.object({ do: z.literal("skip"), reason: text }),
   z.object({ do: z.literal("stop") }),
   z.object({ do: z.literal("try_again") }),
+  z.object({ do: z.literal("look_again") }),
 ]);
 
 /** Everything a person can do to a run. */

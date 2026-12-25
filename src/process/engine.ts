@@ -231,12 +231,18 @@ async function records({
   run,
   prospect,
   state,
+  playbook,
   log,
   today,
 }: Work): Promise<Result> {
   log.add("records", { kind: "step_started", keep: state.person !== null });
   const contacts = await listContacts(run.workspaceId);
-  const { stop, result, email } = checkRecords(prospect, contacts, today);
+  const { stop, result, email } = checkRecords(
+    prospect,
+    contacts,
+    playbook.sender.name,
+    today,
+  );
 
   if (stop && !(stop.canOverride && state.recordsOverridden)) {
     log.add("records", { kind: "step_finished", result, tone: "stop" });
@@ -254,7 +260,7 @@ async function records({
 // 2. The person
 
 async function person(work: Work): Promise<Result> {
-  const { run, prospect, state, log, today } = work;
+  const { run, prospect, state, playbook, log, today } = work;
   log.add("person", { kind: "step_started" });
   const answer = await work.ask({
     system: personSystem,
@@ -302,7 +308,7 @@ async function person(work: Work): Promise<Result> {
   if (!prospect.company && !state.recordsOverridden) {
     // The company is news to us, so our records get a second look.
     const contacts = await listContacts(run.workspaceId);
-    if (checkRecords(settled, contacts, today).stop) {
+    if (checkRecords(settled, contacts, playbook.sender.name, today).stop) {
       return { state: { person: found }, prospect: settled, next: "records" };
     }
   }
@@ -432,7 +438,7 @@ async function reason(work: Work): Promise<Result> {
     });
     log.add("reason", { kind: "no_draft", noDraft });
     return {
-      state: { judgements, caution, reasonId: null },
+      state: { judgements, caution, reasonId: null, lookAgainOn },
       next: null,
       settle: { status: "no_draft", headline: noDraft.title },
     };

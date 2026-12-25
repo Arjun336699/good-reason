@@ -257,5 +257,7 @@ export type RunSummary = {
   workedMs: number;
   costUsd: number;
   approvedAsWritten: boolean | null;
+  /** Set when there was no good reason to write, and another look makes sense later. */
+  lookAgainOn: string | null;
   recordedOn: string | null;
 };

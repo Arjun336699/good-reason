@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 const PLACES = [
   { href: "/", name: "Desk" },
   { href: "/playbook", name: "Playbook" },
+  { href: "/how-it-works", name: "How it works" },
 ] as const;
 
 export function PlacesHere() {
@@ -20,7 +21,7 @@ export function Places({ here }: { here: string | null }) {
           key={href}
           href={href}
           aria-current={here === href ? "page" : undefined}
-          className="rounded-control px-3 py-1.5 text-ink-2 hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink"
+          className="rounded-control px-2 py-1.5 text-ink-2 hover:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink max-sm:text-small sm:px-3"
         >
           {name}
         </Link>

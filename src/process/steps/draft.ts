@@ -92,7 +92,9 @@ export function draftPrompt(
     others.length
       ? `Background you may lean on, but don't open with\n${others.map((f) => describe(f, today)).join("\n")}`
       : "",
-    `Proof points about us. Use one at most.\n${(proofs.length ? proofs : playbook.proofs).map((p) => `${p.id}: ${p.text}`).join("\n")}`,
+    playbook.proofs.length
+      ? `Proof points about us. Use one at most.\n${(proofs.length ? proofs : playbook.proofs).map((p) => `${p.id}: ${p.text}`).join("\n")}`
+      : "We have no proof points. Say in one plain sentence what we do, and claim no results.",
     caution
       ? `Careful: ${caution.what}. This is hard news for them. Don't mention it or hint at it, and don't use these words: ${caution.avoid.join(", ")}.`
       : "",

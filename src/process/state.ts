@@ -34,6 +34,8 @@ export type RunState = {
   /** What the rep asked to change in the draft. */
   request: string | null;
   drafts: Draft[];
+  /** When there was no good reason to write: the day another look makes sense. */
+  lookAgainOn: string | null;
 };
 
 export function newState(): RunState {
@@ -52,5 +54,6 @@ export function newState(): RunState {
     pastedOnly: false,
     request: null,
     drafts: [],
+    lookAgainOn: null,
   };
 }

@@ -6,6 +6,10 @@ import { savePlaybook } from "@/store/workspace";
 
 const short = z.string().trim().max(200, "One of the fields is too long.");
 const long = z.string().trim().max(1500, "One of the fields is too long.");
+const link = z.url({
+  protocol: /^https?$/,
+  error: "A link has to start with https://",
+});
 
 const Playbook = z.object({
   company: short.min(1, "Say which company you write for."),
@@ -27,7 +31,7 @@ const Playbook = z.object({
         problemIds: z.array(short),
         text: long.min(1, "Every proof point needs a claim."),
         quote: long,
-        url: short,
+        url: z.union([z.literal(""), link]),
       }),
     )
     .max(20, "Twenty proof points is the most."),

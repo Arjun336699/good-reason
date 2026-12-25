@@ -77,17 +77,15 @@ export async function db(): Promise<Db> {
   return shared.goodReasonDb;
 }
 
-async function connect(): Promise<Db> {
-  const url = process.env.DATABASE_URL;
-  if (!url && process.env.VERCEL) throw new MissingDatabase();
-  return url ? connectToServer(url) : openLocal();
+/** On Vercel nothing on disk survives, so there a real database has to be connected. */
+export function hasDatabase(): boolean {
+  return Boolean(process.env.DATABASE_URL || !process.env.VERCEL);
 }
 
-export class MissingDatabase extends Error {
-  constructor() {
-    super("DATABASE_URL is not set");
-    this.name = "MissingDatabase";
-  }
+async function connect(): Promise<Db> {
+  if (!hasDatabase()) throw new Error("DATABASE_URL is not set");
+  const url = process.env.DATABASE_URL;
+  return url ? connectToServer(url) : openLocal();
 }
 
 async function connectToServer(url: string): Promise<Db> {

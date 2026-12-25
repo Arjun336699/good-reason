@@ -1,10 +1,10 @@
 "use client";
 
-import { Check, Minus, SkipForward } from "lucide-react";
+import { Check, Download, Minus, SkipForward } from "lucide-react";
 import { useState } from "react";
 import type { RunStatus, RunSummary } from "@/process/types";
 import { duration, money } from "../format";
-import { inputClass } from "../kit";
+import { buttonClass, inputClass } from "../kit";
 import { STATUS_WORDS } from "../words";
 import { Ago, Who } from "./who";
 
@@ -51,16 +51,28 @@ export function Finished({ runs }: { runs: RunSummary[] }) {
             );
           })}
         </fieldset>
-        {runs.length >= SEARCH_FROM && (
-          <input
-            type="search"
-            aria-label="Search finished prospects"
-            placeholder="Search"
-            className={`${inputClass} ml-auto max-w-60`}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        )}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {runs.some((run) => run.status === "approved") && (
+            <a
+              href="/api/desk/approved"
+              download
+              className={buttonClass({ look: "quiet", size: "small" })}
+            >
+              <Download aria-hidden className="size-4" />
+              Approved drafts as a CSV file
+            </a>
+          )}
+          {runs.length >= SEARCH_FROM && (
+            <input
+              type="search"
+              aria-label="Search finished prospects"
+              placeholder="Search"
+              className={`${inputClass} max-w-60`}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          )}
+        </div>
       </div>
       <ul className="mt-4 divide-y divide-rule overflow-hidden rounded-sheet bg-sheet shadow-sheet">
         {shown.map((run) => (

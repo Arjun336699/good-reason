@@ -31,6 +31,11 @@ export function day(date: string | null): string {
   });
 }
 
+/** True once the day has come. */
+export function isDue(date: string, now = new Date()): boolean {
+  return date <= now.toISOString().slice(0, 10);
+}
+
 export function count(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }

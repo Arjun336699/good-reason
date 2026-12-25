@@ -149,7 +149,7 @@ export function defaultContacts(today: Date): Omit<Contact, "id">[] {
       standing: "do_not_write",
       owner: null,
       lastTouch: daysAgo(74),
-      note: "Asked us to stop writing.",
+      note: "Answered our first email with “please take me off your list”.",
     },
     {
       name: "Ingrid Solberg",
@@ -158,7 +158,7 @@ export function defaultContacts(today: Date): Omit<Contact, "id">[] {
       standing: "open",
       owner: "Priya",
       lastTouch: daysAgo(6),
-      note: "Priya sent a first note and is waiting for an answer.",
+      note: "Waiting for an answer to a first email.",
     },
     {
       name: "*",
@@ -167,7 +167,7 @@ export function defaultContacts(today: Date): Omit<Contact, "id">[] {
       standing: "customer",
       owner: "Daniel",
       lastTouch: daysAgo(12),
-      note: "Customer since March. Daniel looks after them.",
+      note: "Since March. Daniel looks after them.",
     },
   ];
 }

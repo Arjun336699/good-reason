@@ -5,6 +5,7 @@ import type { Action } from "@/process/actions";
 import { isGoing, type RunEvent } from "@/process/types";
 import { buildView } from "@/process/view";
 import type { RunForScreen } from "@/server/run-for-screen";
+import { send } from "../send";
 
 const POLL_MS = 800;
 /** Things often happen all at once. Shown this far apart, a burst reads as a sequence. */
@@ -73,25 +74,11 @@ export function useRun(id: string, initial: RunForScreen) {
 
   const act = async (action: Action): Promise<boolean> => {
     setBusy(action.do);
-    setProblem(null);
-    try {
-      const response = await fetch(`/api/runs/${id}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(action),
-      });
-      if (!response.ok) {
-        const answer = await response.json().catch(() => null);
-        setProblem(answer?.problem ?? "That didn't work. Try again.");
-      }
-      await refresh();
-      return response.ok;
-    } catch {
-      setProblem("There is no connection right now. Try again.");
-      return false;
-    } finally {
-      setBusy(null);
-    }
+    const sent = await send("POST", `/api/runs/${id}`, action);
+    setProblem(sent.ok ? null : sent.problem);
+    await refresh().catch(() => {});
+    setBusy(null);
+    return sent.ok;
   };
 
   return {

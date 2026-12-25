@@ -16,6 +16,7 @@ const NEXT: Partial<Record<RunStatus, string>> = {
   question: "Answer",
   ready: "Review",
   failed: "Look at it",
+  no_draft: "Look again",
 };
 
 /** Everything that isn't finished: what is being worked on, and what waits for the rep. */
@@ -55,7 +56,11 @@ function Waiting({ run }: { run: RunSummary }) {
       />
       <div className="min-w-0 flex-1">
         <Who run={run} />
-        <p className="mt-0.5">{run.headline}</p>
+        <p className="mt-0.5">
+          {run.status === "no_draft"
+            ? "There was no good reason last time. It's time for another look."
+            : run.headline}
+        </p>
         {run.status === "ready" && run.opening && (
           <p className="mt-0.5 line-clamp-2 text-ink-2">{run.opening}</p>
         )}

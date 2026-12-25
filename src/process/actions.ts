@@ -3,7 +3,7 @@ import { EventLog, type Progress, type Run, saveRun } from "@/store/runs";
 import { addContact, getPlaybook } from "@/store/workspace";
 import { readBody } from "./letter";
 import { checkDraft } from "./rules/draft-checks";
-import type { Stage } from "./state";
+import { newState, type Stage } from "./state";
 import { proofsUsed } from "./steps/draft";
 import type { Draft, EventBody, Prospect, RunStatus, Step } from "./types";
 
@@ -26,7 +26,8 @@ export type Action =
   | { do: "approve" }
   | { do: "skip"; reason: string }
   | { do: "stop" }
-  | { do: "try_again" };
+  | { do: "try_again" }
+  | { do: "look_again" };
 
 export async function act(run: Run, action: Action): Promise<void> {
   switch (action.do) {
@@ -50,6 +51,8 @@ export async function act(run: Run, action: Action): Promise<void> {
       return stop(run);
     case "try_again":
       return tryAgain(run);
+    case "look_again":
+      return lookAgain(run);
   }
 }
 
@@ -305,13 +308,13 @@ async function approve(run: Run): Promise<void> {
     ],
   );
   // From now on step 1 knows that we wrote to this person.
-  const playbook = await getPlaybook(run.workspaceId);
+  const { sender } = await getPlaybook(run.workspaceId);
   await addContact(run.workspaceId, {
     name: run.prospect.name,
     company: run.prospect.company,
     email: run.state.email,
     standing: "open",
-    owner: playbook.sender.name || "You",
+    owner: sender.name,
     lastTouch: new Date().toISOString().slice(0, 10),
     note: `Approved here: “${last.subject}”.`,
   });
@@ -356,4 +359,14 @@ function stop(run: Run): Promise<void> {
 function tryAgain(run: Run): Promise<void> {
   const next = run.state.next ?? "records";
   return record(run, ["failed"], goOn(run, next), [[next, { kind: "retry" }]]);
+}
+
+/** Starts over for someone we had no good reason to write to. The news may be different now. */
+function lookAgain(run: Run): Promise<void> {
+  return record(
+    run,
+    ["no_draft"],
+    { status: "queued", state: newState(), headline: null },
+    [["records", { kind: "retry" }]],
+  );
 }

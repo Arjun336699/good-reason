@@ -87,6 +87,7 @@ export function toSummary(run: Run): RunSummary {
     workedMs: run.workedMs,
     costUsd: run.costUsd,
     approvedAsWritten: run.approvedAsWritten,
+    lookAgainOn: run.status === "no_draft" ? run.state.lookAgainOn : null,
     recordedOn: run.recordedOn,
   };
 }
@@ -129,6 +130,16 @@ export async function listRuns(workspaceId: string): Promise<RunSummary[]> {
     [workspaceId],
   );
   return rows.map((row) => toSummary(toRun(row)));
+}
+
+/** The approved ones with everything they hold, for the file a rep takes along. */
+export async function approvedRuns(workspaceId: string): Promise<Run[]> {
+  const rows = await (await db()).query<Row>(
+    `select * from run where workspace_id = $1 and status = 'approved'
+      order by finished_at desc`,
+    [workspaceId],
+  );
+  return rows.map(toRun);
 }
 
 export async function eventsAfter(

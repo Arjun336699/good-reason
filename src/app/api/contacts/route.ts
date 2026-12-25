@@ -5,13 +5,17 @@ import { addContact, listContacts } from "@/store/workspace";
 
 const short = z.string().trim().max(200, "One of the fields is too long.");
 
-const NewContact = z.object({
-  name: short.min(1, "Add a name, or * for everyone at the company."),
-  company: short.min(1, "Add the company."),
-  standing: z.enum(["open", "do_not_write", "customer"]),
-  owner: short.transform((v) => v || null),
-  note: short.transform((v) => v || null),
-});
+const NewContact = z
+  .object({
+    name: short.min(1, "Add a name, or * for everyone at the company."),
+    company: short.min(1, "Add the company."),
+    standing: z.enum(["open", "do_not_write", "customer"]),
+    owner: short.transform((v) => v || null),
+    note: short.transform((v) => v || null),
+  })
+  .refine((contact) => contact.standing !== "open" || contact.owner, {
+    error: "Say which colleague is in touch.",
+  });
 
 export async function POST(request: Request) {
   const desk = await deskId();

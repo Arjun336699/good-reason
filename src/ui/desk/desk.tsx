@@ -1,7 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { isGoing, type RunStatus, type RunSummary } from "@/process/types";
+import {
+  isGoing,
+  type Prospect,
+  type RunStatus,
+  type RunSummary,
+} from "@/process/types";
+import { isDue } from "../format";
+import { StepsTable } from "../how/steps-table";
 import { Finished } from "./finished";
 import { OnYourDesk } from "./on-your-desk";
 import { SoFar } from "./so-far";
@@ -11,13 +18,23 @@ const POLL_MS = 1500;
 
 const FINISHED: RunStatus[] = ["approved", "skipped", "no_draft", "stopped"];
 
+/** Over and done with, unless the day has come to look again. */
+function isFinished({ status, lookAgainOn }: RunSummary): boolean {
+  return (
+    FINISHED.includes(status) && !(lookAgainOn !== null && isDue(lookAgainOn))
+  );
+}
+
 /** Where a rep starts: a new prospect, what waits for them, and what came out so far. */
 export function Desk({
   initial,
   canStart,
+  asked,
 }: {
   initial: RunSummary[];
   canStart: boolean;
+  /** A prospect that came with the link, for example from a CRM. */
+  asked: Prospect;
 }) {
   const [runs, setRuns] = useState(initial);
   const refresh = useCallback(async () => {
@@ -39,12 +56,25 @@ export function Desk({
     return () => clearInterval(timer);
   }, [going, refresh]);
 
-  const finished = runs.filter((run) => FINISHED.includes(run.status));
-  const open = runs.filter((run) => !FINISHED.includes(run.status));
+  const finished = runs.filter(isFinished);
+  const open = runs.filter((run) => !isFinished(run));
 
   return (
     <div className="space-y-12 pt-4">
-      <Start canStart={canStart} onStarted={refresh} />
+      <Start
+        key={JSON.stringify(asked)}
+        asked={asked}
+        canStart={canStart}
+        onStarted={refresh}
+      />
+      {runs.length === 0 && (
+        <section>
+          <h2 className="mb-4 text-title font-semibold">
+            From a name to a draft
+          </h2>
+          <StepsTable />
+        </section>
+      )}
       {runs.length > 0 && (
         <div className="grid items-start gap-x-12 gap-y-10 wide:grid-cols-[minmax(0,1fr)_19rem]">
           <OnYourDesk runs={open} />

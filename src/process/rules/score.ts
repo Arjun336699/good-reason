@@ -60,7 +60,7 @@ export function score(
   return { story, link, fresh, total: story + link + fresh };
 }
 
-const OFF_LIMITS_WORDS: Record<OffLimits, string> = {
+export const OFF_LIMITS_WORDS: Record<OffLimits, string> = {
   job_cuts: "job cuts",
   legal_trouble: "legal trouble",
   money_trouble: "money trouble",

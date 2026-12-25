@@ -18,6 +18,8 @@ export type RecordsAnswer =
 export function checkRecords(
   prospect: { name: string; company: string },
   contacts: Contact[],
+  /** The rep the emails come from, as it stands in the records. */
+  me: string,
   today: Date,
 ): RecordsAnswer {
   const forPerson = contacts.filter(
@@ -64,10 +66,14 @@ export function checkRecords(
     const age = ageInDays(recent.lastTouch, today) ?? 0;
     const when =
       age === 0 ? "today" : age === 1 ? "yesterday" : `${age} days ago`;
-    const who = recent.owner ?? "A colleague";
+    const who = recent.owner === me ? "You" : (recent.owner ?? "A colleague");
     return stop(`${who} wrote ${when}`, {
       title: `${who} wrote to ${recent.name === "*" ? recent.company : recent.name} ${when}`,
-      text: `${recent.note ?? ""} Check with them first, so that two of us don't write to the same person.`,
+      text: `${recent.note ?? ""} ${
+        who === "You"
+          ? "Give them time to answer before you write again."
+          : `Check with ${who === "A colleague" ? "them" : who} first, so that two of us don't write to the same person.`
+      }`,
       canOverride: true,
     });
   }

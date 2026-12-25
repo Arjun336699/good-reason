@@ -1,6 +1,7 @@
 "use client";
 
 import { Paperclip } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { EXAMPLES } from "@/playbook/examples";
@@ -9,10 +10,12 @@ import { readList } from "@/process/prospect-list";
 import type { Prospect } from "@/process/types";
 import { count } from "../format";
 import { Button, Field, inputClass, Problem } from "../kit";
+import { send } from "../send";
 
 const EMPTY: Prospect = { name: "", company: "", role: "", note: "" };
 
 type Props = {
+  asked: Prospect;
   /** False as long as no Claude key is set. */
   canStart: boolean;
   /** Called when a list was started, so that the desk can show it at once. */
@@ -20,39 +23,29 @@ type Props = {
 };
 
 /** The way in: one prospect, or a list from a spreadsheet. */
-export function Start({ canStart, onStarted }: Props) {
+export function Start({ asked, canStart, onStarted }: Props) {
   const router = useRouter();
   const [many, setMany] = useState(false);
-  const [one, setOne] = useState(EMPTY);
+  const [one, setOne] = useState(asked);
   const [list, setList] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   const start = async (prospects: Prospect[]) => {
     setBusy(true);
-    setProblem(null);
-    try {
-      const response = await fetch("/api/runs", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ prospects }),
-      });
-      const answer = await response.json();
-      if (!response.ok) {
-        setProblem(answer.problem);
-        return;
-      }
-      setOne(EMPTY);
-      setList("");
-      if (answer.ids.length === 1) router.push(`/runs/${answer.ids[0]}`);
-      else {
-        setMany(false);
-        onStarted();
-      }
-    } catch {
-      setProblem("There is no connection right now. Try again.");
-    } finally {
-      setBusy(false);
+    const sent = await send<{ ids: string[] }>("POST", "/api/runs", {
+      prospects,
+    });
+    setBusy(false);
+    setProblem(sent.ok ? null : sent.problem);
+    if (!sent.ok) return;
+    setOne(EMPTY);
+    setList("");
+    if (sent.answer.ids.length === 1)
+      router.push(`/runs/${sent.answer.ids[0]}`);
+    else {
+      setMany(false);
+      onStarted();
     }
   };
 
@@ -61,7 +54,13 @@ export function Start({ canStart, onStarted }: Props) {
       <h1 className="text-display font-bold">Who do you want to write to?</h1>
       <p className="mt-2 max-w-[44rem] text-lead text-ink-2">
         Good Reason looks for one true and recent thing that makes your email
-        worth opening. If there isn't one, it tells you not to write.
+        worth opening. If there isn't one, it tells you not to write.{" "}
+        <Link
+          href="/how-it-works"
+          className="whitespace-nowrap text-you hover:underline"
+        >
+          How it works
+        </Link>
       </p>
       <div className="mt-6 grid items-start gap-x-12 gap-y-8 wide:grid-cols-[minmax(0,1fr)_19rem]">
         <div className="rounded-sheet bg-sheet p-5 shadow-lifted sm:p-6">
@@ -87,7 +86,9 @@ export function Start({ canStart, onStarted }: Props) {
           <Problem>{problem}</Problem>
           {!canStart && (
             <p className="mt-3 text-small text-ink-2">
-              New runs need a Claude key, and none is set yet.
+              New runs need a Claude key, and none is set yet. In Vercel, add
+              ANTHROPIC_API_KEY under Settings, Environment Variables, and
+              redeploy.
             </p>
           )}
         </div>
@@ -110,8 +111,8 @@ function Examples({ onPick }: { onPick: (prospect: Prospect) => void }) {
         Or try one of these
       </h2>
       <ul className="mt-2 border-t border-line/40">
-        {EXAMPLES.map(({ situation, prospect }) => (
-          <li key={situation} className="border-b border-line/40">
+        {EXAMPLES.map(({ id, situation, prospect }) => (
+          <li key={id} className="border-b border-line/40">
             <button
               type="button"
               className="group w-full py-2 text-left"
@@ -212,7 +213,11 @@ function One({
           Find a good reason
         </Button>
         {!more && !value.note && (
-          <Button look="quiet" onClick={() => setMore(true)}>
+          <Button
+            look="quiet"
+            className="max-sm:-ml-3"
+            onClick={() => setMore(true)}
+          >
             Add what you already know
           </Button>
         )}
@@ -303,7 +308,11 @@ function Many({
             if (chosen) onText(await chosen.text());
           }}
         />
-        <Button look="quiet" className="sm:ml-auto" onClick={onSwitch}>
+        <Button
+          look="quiet"
+          className="max-sm:-ml-3 sm:ml-auto"
+          onClick={onSwitch}
+        >
           Just one prospect
         </Button>
       </div>
