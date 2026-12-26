@@ -7,7 +7,7 @@ import type { OffLimits } from "../types";
 const BAD_NEWS: [OffLimits, RegExp][] = [
   [
     "job_cuts",
-    /\b(?:lay-?offs?|laid off|laying off|job cuts?|made redundant|(?:job|staff|voluntary|compulsory|\d) redundancies|headcount (?:reduction|down)|(?:cut|cuts|cutting|eliminat\w+|slash\w*|shed\w*) (?:\S+ ){0,7}(?:jobs|roles|positions|headcount))\b/i,
+    /\b(?:lay-?offs?|laid off|laying off|job cuts?|made redundant|(?:job|staff|voluntary|compulsory|\d+) redundancies|headcount (?:reduction|down)|(?:cut|cuts|cutting|eliminat\w+|slash\w*|shed\w*) (?:\S+ ){0,7}(?:jobs|roles|positions|headcount))\b/i,
   ],
   [
     "security_breach",
