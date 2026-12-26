@@ -24,6 +24,8 @@ The idea behind the split: Gemini is good at reading and writing, so it does tha
 
 Google shows Gemini extracts of the pages it finds, and never hands them over to us. So code can't look a quote up by itself, and a quote that Gemini made up would look like any other. That is why a second, fresh Gemini opens the page. It gets the address and the first few words of each quote, never the rest, and copies what follows. If nobody wrote those words, there is nothing to copy. Code only accepts a quote when both readings agree.
 
+The second Gemini also names whoever says those words on the page. Only if that is this person may the email say "you said".
+
 Many news sites shut AI tools out. For those, the second Gemini searches for the page and copies from what Google shows of it. The run page says so under each quote that was checked that way.
 
 ### What lets the cheapest model do this
@@ -31,12 +33,13 @@ Many news sites shut AI tools out. For those, the second Gemini searches for the
 Gemini 3.1 Flash-Lite makes mistakes that bigger models don't, so no question leaves it much room.
 
 - The searches are written out for it, word for word. It only completes two of them.
+- When it finds nobody by that name, it has to look a second time.
 - Interviews, changes and bad news each have a list of their own to fill, so that none of them gets forgotten.
+- It has to copy two or three sentences from each interview. Asked for one, it often takes the wrong one.
 - It has to judge every finding by its number, and it can name only sources that exist.
 - When it says that a finding is about a problem we solve, it has to point to the words. Code looks for them in the quote, and checks that they have something to do with the problem.
-- Two steps ask whose words a quote is. An email says "you told" only if both say it was that person.
 - Code looks for job cuts, breaches and lawsuits as well, because the model misses some.
-- The email follows a recipe of four sentences, with one example. The second reader gets its claims with numbers, so it can't object to one that isn't there.
+- The email follows a recipe of four sentences, with one example. It never says where the person said something, because a page may only repeat another one. The second reader gets its claims with numbers, so it can't object to one that isn't there.
 - About one request in ten goes silent. After 8 seconds the app sends the question again next to the first one, and takes whichever answer comes first.
 
 ## Start it

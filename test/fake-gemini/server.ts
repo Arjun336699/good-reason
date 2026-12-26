@@ -56,6 +56,7 @@ type Trouble =
   | "comes_in_two_parts"
   | "stops_halfway"
   | "has_a_first_version"
+  | "finds_nobody"
   | "search_fails"
   | "bad_news_page_is_gone";
 
@@ -232,7 +233,8 @@ function copyOf(page: FakePage | undefined, prompt: string) {
     ([, opening, words]) => {
       const at = text.indexOf(opening);
       if (at === -1) return [];
-      return [text.slice(at).split(/\s+/).slice(0, Number(words)).join(" ")];
+      const copied = text.slice(at).split(/\s+/).slice(0, Number(words));
+      return [{ text: copied.join(" "), said_by: page?.speaker ?? null }];
     },
   );
   return {
@@ -450,6 +452,8 @@ async function handle(
       const early = { ...last, said_in_public: mixed, changed: mixed };
       return stream(response, [says(early), ...steps]);
     }
+    case "finds_nobody":
+      return stream(response, [says(NOBODY)]);
     case "search_fails":
       return stream(
         response,

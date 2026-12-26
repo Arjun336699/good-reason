@@ -35,6 +35,13 @@ describe("when Gemini has a bad day", () => {
     expect(hasty.view.findings).toEqual(usual.view.findings);
   });
 
+  it("finds on a second look whom the first one missed", async () => {
+    goWrong("person", "finds_nobody");
+    const { run } = await start(dana);
+    expect(run.status).toBe("ready");
+    expect(requests.filter((r) => r.step === "person")).toHaveLength(2);
+  });
+
   it("says when a search didn't work", async () => {
     goWrong("news", "search_fails");
     const { run, view } = await start(dana);
@@ -127,7 +134,7 @@ describe("the second reading of a page", () => {
 
   it("asks Google when a site keeps AI tools out, and tells the rep", async () => {
     const { id, view } = await start(dana);
-    const { proof } = view.findings.find((f) => f.finding.id === "F3") ?? {};
+    const { proof } = view.findings.find((f) => f.finding.id === "F5") ?? {};
     expect(proof).toMatchObject({ ok: true, fromGoogle: true });
     expect(view.activity).toContainEqual(
       expect.objectContaining({

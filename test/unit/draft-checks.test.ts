@@ -31,6 +31,7 @@ function check(
     requests = [] as string[],
     ownWords = ["F1"],
     question = "Which day would you drop first?",
+    quote = finding.quote,
   } = {},
 ) {
   const sentences = [
@@ -41,7 +42,7 @@ function check(
     { subject: "eleven days", sentences },
     {
       reasonId: "F1",
-      findings: [finding],
+      findings: [{ ...finding, quote }],
       ownWords,
       playbook: DEFAULT_PLAYBOOK,
       person,
@@ -56,9 +57,21 @@ const claims = (
 ) => check("claims", ...given);
 
 it("lets a draft say what the quote says", () => {
-  expect(
-    claims("You told Finance Weekly that the close at Macy's takes 11 days."),
-  ).toBeNull();
+  expect(claims("You said that the close at Macy's takes 11 days.")).toBeNull();
+});
+
+it("doesn't say where, because a page may only repeat an interview", () => {
+  expect(claims("You told Finance Weekly that it takes eleven days.")).toBe(
+    "“Finance Weekly” isn't in any source.",
+  );
+});
+
+it("doesn't sell an old story as news", () => {
+  const quote = "He cut the close to eleven days, years before anyone used AI";
+  const cut = "You cut the close to eleven days";
+  expect(claims(`${cut}.`, { quote })).toContain("sounds new");
+  expect(claims(`${cut} years ago.`, { quote })).toBeNull();
+  expect(claims(`${cut} long before AI.`, { quote })).toBeNull();
 });
 
 it("goes by the quote, not by Gemini's own summary of the page", () => {
@@ -75,8 +88,10 @@ it("lets in what only the rep can know, once they have asked for it", () => {
 });
 
 it("never puts words in their mouth", () => {
-  const opening = "You told Finance Weekly that the close takes eleven days.";
-  expect(claims(opening, { ownWords: [] })).toContain("“You told” isn't true.");
+  const opening = "You said that the close takes eleven days.";
+  expect(claims(opening, { ownWords: [] })).toContain("“You said” isn't true.");
+  const lately = "You recently said that the close takes eleven days.";
+  expect(claims(lately, { ownWords: [] })).toContain("“You recently said”");
   const plain = "Your close takes eleven days at Macy's.";
   expect(claims(plain, { ownWords: [] })).toBeNull();
   const question = "Is it slow because, as you said, there are many entities?";

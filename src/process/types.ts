@@ -85,6 +85,8 @@ export type Proof = {
   fromGoogle?: true;
   /** Nobody could confirm the words. Bad news still calls for care then, without any proof. */
   unconfirmed?: true;
+  /** The page shows that these are this person's own words. */
+  ownWords?: true;
   /** Where the date was confirmed. "none" means nobody could confirm it. */
   dateFrom: "page" | "rep" | "none";
 };

@@ -1,5 +1,9 @@
 import { ageInDays, dateIsOnPage } from "../rules/dates";
-import { companyIsOnPage, personIsOnPage } from "../rules/names";
+import {
+  companyIsOnPage,
+  isCalledByName,
+  personIsOnPage,
+} from "../rules/names";
 import { MAX_AGE_DAYS } from "../rules/score";
 import { quoteIsOnPage } from "../rules/text";
 import type { Finding, Person, Proof } from "../types";
@@ -11,12 +15,15 @@ import type { Copied } from "./copy";
  * looks at the text itself. A quote that can't be found is dropped, however good it sounds,
  * and so is a namesake's page. Bad news that nobody can confirm still counts as a warning.
  * It is never a reason to write.
+ *
+ * An email may say "you said" on the strength of this. So the second reading also names
+ * whoever says the words on the page, and that has to be this person.
  */
 export function prove(
   finding: Finding,
   person: Person,
   /** What was copied from the page, or what the rep pasted. Null if nothing could be. */
-  copied: Pick<Copied, "text" | "fromGoogle"> | null,
+  copied: Pick<Copied, "text" | "passages" | "fromGoogle"> | null,
   today: Date,
 ): Proof {
   if (copied === null) {
@@ -25,10 +32,18 @@ export function prove(
       unconfirmed: true,
     };
   }
-  const { text, fromGoogle } = copied;
+  const { text, passages, fromGoogle } = copied;
+  const saidIt = finding.about === "said_it";
   if (finding.url === null) {
     return quoteIsOnPage(finding.quote, text)
-      ? { id: finding.id, ok: true, problem: null, dateFrom: "rep" }
+      ? {
+          id: finding.id,
+          ok: true,
+          problem: null,
+          dateFrom: "rep",
+          // The rep knows whose words they pasted.
+          ...(saidIt && { ownWords: true }),
+        }
       : drop(finding, "These words aren't in the text you pasted");
   }
 
@@ -44,8 +59,7 @@ export function prove(
     };
   }
 
-  const personal =
-    finding.about === "said_it" || finding.about === "about_them";
+  const personal = saidIt || finding.about === "about_them";
   if (personal && !personIsOnPage(text, person)) {
     return drop(
       finding,
@@ -66,12 +80,20 @@ export function prove(
     dated && dateIsOnPage(finding.date, `${finding.url} ${text}`)
       ? "page"
       : "none";
+  const ownWords =
+    saidIt &&
+    passages.some(
+      ({ text, said_by }) =>
+        isCalledByName(said_by ?? "", person) &&
+        quoteIsOnPage(finding.quote, text),
+    );
   return {
     id: finding.id,
     ok: true,
     problem: null,
     dateFrom,
     ...(fromGoogle && { fromGoogle }),
+    ...(ownWords && { ownWords }),
   };
 }
 

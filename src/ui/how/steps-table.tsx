@@ -16,7 +16,7 @@ const WHAT_HAPPENS: Record<Step, { does: string; by: string }> = {
     by: "Gemini",
   },
   proof: {
-    does: "A second Gemini opens each page and copies from it, without knowing the quote. If a page doesn't open, it copies from what Google shows of it. Code compares the two word for word. What isn't there is struck out.",
+    does: "A second Gemini opens each page, copies from it without knowing the quote, and says whose words they are. If a page doesn't open, it copies from what Google shows of it. Code compares the two word for word. What isn't there is struck out.",
     by: "Gemini and code",
   },
   reason: {

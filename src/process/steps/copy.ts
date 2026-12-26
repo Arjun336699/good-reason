@@ -26,6 +26,8 @@ export type ToCopy = {
 
 export type Copied = {
   text: string;
+  /** Each place it copied, with the name of whoever says those words there. */
+  passages: { text: string; said_by: string | null }[];
   /** The page itself didn't open. */
   fromGoogle: boolean;
   /** Lines on the page that try to steer AI tools. */
@@ -42,8 +44,18 @@ const CopyAnswer = z.object({
     .array(z.string())
     .describe("What you copied for each name that is on the page"),
   passages: z
-    .array(z.string())
-    .describe("What you copied for each opening that is on the page"),
+    .array(
+      z.object({
+        text: z.string().describe("What you copied, the opening included"),
+        said_by: z
+          .string()
+          .nullable()
+          .describe(
+            "Full name of whoever says or writes these words: the person who is quoted there, who gives the interview, or who signs the article. Null if it's a reporter's or a company's own text.",
+          ),
+      }),
+    )
+    .describe("One entry for each opening that is on the page"),
   text_for_ai: z
     .array(z.string())
     .describe(
@@ -138,13 +150,19 @@ export async function copyFrom(
           ),
       });
       const { headline, date, names, passages, text_for_ai } = value;
-      const text = [headline, date, ...names, ...passages]
+      const text = [
+        headline,
+        date,
+        ...names,
+        ...passages.map((passage) => passage.text),
+      ]
         .filter(Boolean)
         .join("\n");
       // If it saw nothing, whatever it says can only come from memory.
       if (!text || searched.length + opened.length === 0) continue;
       return {
         text,
+        passages,
         fromGoogle: way.web === "search",
         forAi: text_for_ai.filter(lineForAi),
       };

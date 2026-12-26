@@ -69,18 +69,23 @@ function checkOpening({ sentences }: DraftText, context: DraftContext): Check {
 
 const SAID =
   "told|said|mentioned|wrote|explained|shared|described|talked|spoke";
-const THEY_SAID_SO = new RegExp(`\\byou(?:['’]ve| have)? (?:${SAID})\\b`, "i");
+const THEY_SAID_SO = new RegExp(
+  `\\byou(?:['’]ve| have)?(?: \\p{L}+ly)? (?:${SAID})\\b`,
+  "iu",
+);
+/** Told as if it were new, a win from years ago sounds like a mistake. */
+const YEARS_AGO = /\b(?:years|decades) (?:ago|before|earlier)\b/i;
+const SAYS_WHEN = /\b(?:ago|before|earlier|back (?:in|when)|(?:19|20)\d\d)\b/i;
 /** The rep may know of a talk that nobody else heard. */
 const REP_WAS_THERE = new RegExp(`\\b(?:${SAID}|met)\\b`, "i");
 
 function checkClaims({ sentences }: DraftText, context: DraftContext): Check {
   const label = "Every claim has a source";
   const { findings, ownWords, playbook, person, requests } = context;
-  // Only the quote is proven. The title and the summary are Gemini's own words.
+  // Only the quote is proven. The title and the summary are Gemini's own words, and a page
+  // may only pass on what was said somewhere else, so it isn't named either.
   const sources = new Map([
-    ...findings.map(
-      (f) => [f.id, `${f.quote}\n${f.publisher}\n${f.date}`] as const,
-    ),
+    ...findings.map((f) => [f.id, `${f.quote}\n${f.date}`] as const),
     ...playbook.proofs.map((p) => [p.id, `${p.text}\n${p.quote}`] as const),
   ]);
   // A sentence may lean on any source the rep can see, and on what we know for certain.
@@ -120,6 +125,14 @@ function checkClaims({ sentences }: DraftText, context: DraftContext): Check {
         "claims",
         label,
         `“${says}” isn't true. These aren't their own words, so say what happened instead.`,
+      );
+    }
+    const quote = findings.find(({ id }) => id === source)?.quote ?? "";
+    if (YEARS_AGO.test(quote) && !SAYS_WHEN.test(text)) {
+      return result(
+        "claims",
+        label,
+        `“${text}” sounds new. The quote says that it was years ago, so say that too.`,
       );
     }
   }
