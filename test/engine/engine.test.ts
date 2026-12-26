@@ -13,11 +13,13 @@ import { workOnDesk } from "@/process/engine";
 import type { Prospect } from "@/process/types";
 import { buildView } from "@/process/view";
 import { db } from "@/store/db";
+import { addRecording, toRecording } from "@/store/recordings";
 import {
   createRun,
   eventsAfter,
   listRuns,
   loadRun,
+  runsToday,
   toSummary,
 } from "@/store/runs";
 import { addContact, listContacts, openWorkspace } from "@/store/workspace";
@@ -568,4 +570,25 @@ it("keeps text that holds characters Postgres refuses", async () => {
   const run = await loadRun(id);
   expect(run?.prospect.name).toBe("Dana Whitlock");
   expect(run?.prospect.note).toBe("Cut in half: \ufffd");
+});
+
+it("puts a recorded run on another desk, where it works like any other", async () => {
+  const { run, view } = await start(prospect("Dana Whitlock", "Corvane Foods"));
+  // It travels as a file.
+  const recording = JSON.parse(JSON.stringify(await toRecording(run)));
+
+  desk = randomUUID();
+  await openWorkspace(desk);
+  const id = await addRecording(desk, recording);
+  const [row] = await listRuns(desk);
+  expect(row).toEqual({
+    ...toSummary(run),
+    id,
+    recordedOn: run.createdAt.toISOString().slice(0, 10),
+  });
+  expect(buildView(await eventsAfter(id, 0))).toEqual(view);
+  expect(await runsToday(desk)).toBe(0);
+
+  const { run: approved } = await decide(id, { do: "approve" });
+  expect(approved.status).toBe("approved");
 });

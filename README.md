@@ -78,10 +78,11 @@ src/process/engine.ts     the seven steps in order, with retries, and saved afte
 src/process/steps/        one file per step: what Claude is asked, and what code does with the answer
 src/process/rules/        the rules in plain code: quotes, points, draft checks, names, dates
 src/process/claude.ts     the only file that talks to Claude
-src/playbook/             the default playbook, the sample records and the example prospects
+src/playbook/             the default playbook, the sample records, the example prospects, and recorded runs
 src/store/                the database
 src/app/, src/ui/         the pages
 test/                     tests, and the stand-in for Claude
+scripts/live-check.ts     the six examples on a live site, with the real Claude
 ```
 
 Every step writes down what it does as events. The live view shows those events while they arrive, and the same events rebuild a finished run later. The browser can be closed at any time, because the run carries on without it.
@@ -94,4 +95,10 @@ npm run build && npm run test:e2e # clicks through the built app, on a desktop a
 npm run lint
 ```
 
-They need no key and cost nothing.
+They need no key and cost nothing. They also say nothing about how well Claude searches and writes. For that there is a check on a live site:
+
+```bash
+node scripts/live-check.ts https://your-site.vercel.app
+```
+
+It runs the six examples, prints what came out, how long it took and what it cost, and flags every run that didn't end as expected. It spends a few dollars each time. With `--keep`, those runs also become the ones that every new desk starts with, so that a first visit shows real results.

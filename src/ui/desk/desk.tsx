@@ -7,7 +7,7 @@ import {
   type RunStatus,
   type RunSummary,
 } from "@/process/types";
-import { isDue } from "../format";
+import { day, isDue } from "../format";
 import { StepsTable } from "../how/steps-table";
 import { Finished } from "./finished";
 import { OnYourDesk } from "./on-your-desk";
@@ -58,6 +58,8 @@ export function Desk({
 
   const finished = runs.filter(isFinished);
   const open = runs.filter((run) => !isFinished(run));
+  // A new desk may come with recorded runs, so that there is something to look at.
+  const isNew = runs.every((run) => run.recordedOn !== null);
 
   return (
     <div className="space-y-12 pt-4">
@@ -65,7 +67,7 @@ export function Desk({
         key={JSON.stringify(asked)}
         asked={asked}
         canStart={canStart}
-        isNew={runs.every((run) => run.recordedOn !== null)}
+        isNew={isNew}
         onStarted={refresh}
       />
       {runs.length === 0 && (
@@ -77,9 +79,17 @@ export function Desk({
         </section>
       )}
       {runs.length > 0 && (
-        <div className="grid grid-cols-1 items-start gap-x-12 gap-y-10 wide:grid-cols-[minmax(0,1fr)_19rem]">
-          <OnYourDesk runs={open} />
-          <SoFar runs={runs} />
+        <div>
+          {isNew && (
+            <p className="mb-6 max-w-[44rem] text-ink-2">
+              These are real runs from {day(runs[0].recordedOn)}, so that you
+              can look around right away. Start your own above.
+            </p>
+          )}
+          <div className="grid grid-cols-1 items-start gap-x-12 gap-y-10 wide:grid-cols-[minmax(0,1fr)_19rem]">
+            <OnYourDesk runs={open} />
+            <SoFar runs={runs} />
+          </div>
         </div>
       )}
       {finished.length > 0 && <Finished runs={finished} />}
