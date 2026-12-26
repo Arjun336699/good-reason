@@ -257,7 +257,7 @@ async function stream(
     response.write(
       `event: ${event.event_type}\ndata: ${JSON.stringify(event)}\n\n`,
     );
-  const interaction = { id: `int_${++ids}`, model: "gemini-4-hydrogen" };
+  const interaction = { id: `int_${++ids}`, model: "gemini-3.1-flash-lite" };
   send({
     event_type: "interaction.created",
     interaction: { ...interaction, status: "in_progress" },

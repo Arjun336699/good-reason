@@ -28,6 +28,8 @@ export function plus(a: Cost, b: Cost): Cost {
 type Price = { input: number; cached: number; output: number };
 
 const PRICES: Record<string, Price> = {
+  "gemini-3.1-flash-lite": { input: 0.25, cached: 0.025, output: 1.5 },
+  "gemini-3.5-flash-lite": { input: 0.3, cached: 0.03, output: 2.5 },
   "gemini-4-hydrogen": { input: 1.5, cached: 0.075, output: 7.5 },
   "gemini-4-neon": { input: 3, cached: 0.15, output: 15 },
   "gemini-4-carbon": { input: 4, cached: 0.2, output: 20 },

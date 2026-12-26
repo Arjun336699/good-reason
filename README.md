@@ -50,7 +50,7 @@ GOOGLE_GEMINI_BASE_URL=http://localhost:4010 GEMINI_API_KEY=test npm run dev
 | `GEMINI_API_KEY` | For new runs | Without it, everything else still works. |
 | `DATABASE_URL` | On Vercel | A Postgres database, such as Neon. The tables create themselves. |
 | `DAILY_BUDGET_USD` | No | The most all visitors together can spend on Gemini in a day. The default is 10. Every search counts at full price, although Google gives away the first 5,000 of a month. |
-| `GEMINI_MODEL` | No | The default is `gemini-4-hydrogen`. |
+| `GEMINI_MODEL` | No | The default is `gemini-3.1-flash-lite`, the cheapest one that can search, open pages and answer in a fixed format. |
 | `LOCAL_DATABASE_DIR` | No | Where the local database keeps its files. The default is `.data/postgres`. |
 
 On Vercel: import the repository, add a Neon database under Storage, add the key under Environment Variables, and redeploy.
