@@ -26,7 +26,7 @@ Google opens the pages on its side and never hands over their text. So code can'
 
 ## Start it
 
-You need Node 22.18 or newer, and a Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey). The key needs billing, because Google's search isn't part of the free tier.
+You need Node 26, and a Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey). The key needs billing, because Google's search isn't part of the free tier.
 
 ```bash
 npm install
@@ -103,7 +103,7 @@ npm run build && npm run test:e2e # clicks through the built app, on a desktop a
 npm run lint
 ```
 
-They need no key and cost nothing. GitHub runs all three on every pull request, on the version of Node.js that Vercel gives new projects (`.github/workflows/tests.yml`).
+They need no key and cost nothing. GitHub runs all three on every pull request, on the same version of Node as Vercel (`.github/workflows/tests.yml`).
 
 The tests say nothing about how well Gemini searches and writes. For that there is a check on a live site:
 

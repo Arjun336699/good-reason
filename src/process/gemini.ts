@@ -70,7 +70,8 @@ const TOOLS = {
 
 /** Thinking counts too. */
 const MAX_TOKENS = 32_000;
-const TIMEOUT_MS = 170_000;
+/** Together with HAND_OVER_AFTER_MS this stays under the five minutes a server gets. */
+const TIMEOUT_MS = 140_000;
 const RETRY_AFTER_MS = [1_500, 5_000];
 
 let client: GoogleGenAI | undefined;
@@ -116,6 +117,8 @@ async function askOnce<Schema extends z.ZodType>({
   let text = "";
   let sent = 0;
   let status: string | undefined;
+  // Given a signal, the library forgets its own timeout. So the timeout is a signal too.
+  const timeout = AbortSignal.timeout(TIMEOUT_MS);
 
   try {
     const events = await client.interactions.create(
@@ -137,7 +140,7 @@ async function askOnce<Schema extends z.ZodType>({
         // Google would otherwise keep the question and the answer.
         store: false,
       },
-      { signal, timeout_ms: TIMEOUT_MS },
+      { signal: signal ? AbortSignal.any([signal, timeout]) : timeout },
     );
 
     for await (const event of events) {
