@@ -24,63 +24,48 @@ export function plus(a: Cost, b: Cost): Cost {
   };
 }
 
-/** US dollars per million tokens, checked December 2026. */
-type Price = {
-  input: number;
-  output: number;
-  cacheRead: number;
-  cacheWrite: number;
-};
+/** US dollars per million tokens, checked December 2026. Thinking counts as output. */
+type Price = { input: number; cached: number; output: number };
 
 const PRICES: Record<string, Price> = {
-  "claude-opus-5-6": { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
-  // Two that may step in when a safety check stops the first one.
-  "claude-opus-5": { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
-  "claude-opus-4-8": { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
-  "claude-sonnet-5-6": {
-    input: 2,
-    output: 10,
-    cacheRead: 0.1,
-    cacheWrite: 2.5,
-  },
-  "claude-haiku-5-5": {
-    input: 0.1,
-    output: 0.5,
-    cacheRead: 0.01,
-    cacheWrite: 0.125,
-  },
+  "gemini-4-hydrogen": { input: 1.5, cached: 0.075, output: 7.5 },
+  "gemini-4-neon": { input: 3, cached: 0.15, output: 15 },
+  "gemini-4-carbon": { input: 4, cached: 0.2, output: 20 },
 };
 /** Dearer than any of these, so that a budget never runs over because of a new model. */
-const UNKNOWN: Price = {
-  input: 10,
-  output: 50,
-  cacheRead: 1,
-  cacheWrite: 12.5,
-};
-const PER_SEARCH = 10 / 1000;
+const UNKNOWN: Price = { input: 10, cached: 1, output: 50 };
+/** The first 5,000 searches a month are free. Counting them all keeps the budget safe. */
+const PER_SEARCH = 14 / 1000;
 
+/** What Google reports for one answer. A count that is missing is zero. */
 export type Usage = {
-  input_tokens: number;
-  output_tokens: number;
-  cache_creation_input_tokens: number | null;
-  cache_read_input_tokens: number | null;
-  server_tool_use: { web_search_requests: number } | null;
+  total_input_tokens?: number;
+  /** The part of the input that came from the cache. */
+  total_cached_tokens?: number;
+  /** What searches and pages put in front of it. */
+  total_tool_use_tokens?: number;
+  total_output_tokens?: number;
+  total_thought_tokens?: number;
+  grounding_tool_count?: { type?: string; count?: number }[];
 };
 
 export function costOf(model: string, usage: Usage): Cost {
   const price = PRICES[model] ?? UNKNOWN;
-  const cached = usage.cache_creation_input_tokens ?? 0;
-  const reread = usage.cache_read_input_tokens ?? 0;
-  const written = usage.output_tokens;
-  const searches = usage.server_tool_use?.web_search_requests ?? 0;
+  const reread = usage.total_cached_tokens ?? 0;
+  const read =
+    (usage.total_input_tokens ?? 0) -
+    reread +
+    (usage.total_tool_use_tokens ?? 0);
+  const written =
+    (usage.total_output_tokens ?? 0) + (usage.total_thought_tokens ?? 0);
+  const searches =
+    usage.grounding_tool_count?.find(({ type }) => type === "google_search")
+      ?.count ?? 0;
   const forTokens =
-    usage.input_tokens * price.input +
-    cached * price.cacheWrite +
-    reread * price.cacheRead +
-    written * price.output;
+    read * price.input + reread * price.cached + written * price.output;
   return {
     usd: forTokens / 1_000_000 + searches * PER_SEARCH,
     searches,
-    tokens: { read: usage.input_tokens + cached, reread, written },
+    tokens: { read, reread, written },
   };
 }

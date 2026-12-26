@@ -1,11 +1,11 @@
 import { defineConfig, devices } from "@playwright/test";
 
 /**
- * Clicks through the built app. Claude is played by test/fake-claude, so these tests cost
+ * Clicks through the built app. Gemini is played by test/fake-gemini, so these tests cost
  * nothing and always see the same news. Run `npm run build` first.
  */
 const PORT = Number(process.env.E2E_PORT ?? 3210);
-const CLAUDE_PORT = PORT + 1000;
+const GEMINI_PORT = PORT + 1000;
 const APP = `http://localhost:${PORT}`;
 
 export default defineConfig({
@@ -29,16 +29,16 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: "node test/fake-claude/server.ts",
-      port: CLAUDE_PORT,
-      env: { FAKE_PORT: String(CLAUDE_PORT), FAKE_DELAY_MS: "20" },
+      command: "node test/fake-gemini/server.ts",
+      port: GEMINI_PORT,
+      env: { FAKE_PORT: String(GEMINI_PORT), FAKE_DELAY_MS: "20" },
     },
     {
       command: `npx next start -p ${PORT}`,
       url: APP,
       env: {
-        ANTHROPIC_API_KEY: "test-key",
-        ANTHROPIC_BASE_URL: `http://localhost:${CLAUDE_PORT}`,
+        GEMINI_API_KEY: "test-key",
+        GOOGLE_GEMINI_BASE_URL: `http://localhost:${GEMINI_PORT}`,
         DAILY_BUDGET_USD: "1000",
         LOCAL_DATABASE_DIR: "memory://",
         DATABASE_URL: "",

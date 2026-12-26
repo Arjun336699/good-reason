@@ -16,7 +16,7 @@ export const STEP_AT_WORK: Record<Step, string> = {
   records: "Checking if we may write…",
   person: "Finding out who this is…",
   news: "Reading what's out there…",
-  proof: "Looking for each quote on its page…",
+  proof: "Opening each page again, to compare the words…",
   reason: "Choosing the best reason…",
   draft: "Writing…",
   review: "Waiting for you",

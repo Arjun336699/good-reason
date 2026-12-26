@@ -60,7 +60,7 @@ function checkOpening({ sentences }: DraftText, context: DraftContext): Check {
 function checkClaims({ sentences }: DraftText, context: DraftContext): Check {
   const label = "Every claim has a source";
   const { findings, playbook, person, requests } = context;
-  // Only the quote is proven. The title and the summary are Claude's own words.
+  // Only the quote is proven. The title and the summary are Gemini's own words.
   const sources = new Map([
     ...findings.map(
       (f) => [f.id, `${f.quote}\n${f.publisher}\n${f.date}`] as const,

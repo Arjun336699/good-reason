@@ -28,7 +28,6 @@ export type Run = {
   workedMs: number;
   attempt: number;
   leaseUntil: Date | null;
-  recordedOn: string | null;
   createdAt: Date;
   finishedAt: Date | null;
   headline: string | null;
@@ -46,7 +45,6 @@ type Row = {
   worked_ms: number;
   attempt: number;
   lease_until: Date | null;
-  recorded_on: string | null;
   created_at: Date;
   finished_at: Date | null;
   headline: string | null;
@@ -67,7 +65,6 @@ function basics(row: Omit<Row, "state">): Omit<Run, "state"> {
     workedMs: row.worked_ms,
     attempt: row.attempt,
     leaseUntil: row.lease_until,
-    recordedOn: row.recorded_on,
     createdAt: row.created_at,
     finishedAt: row.finished_at,
     headline: row.headline,
@@ -100,7 +97,6 @@ function summarise(
     costUsd: run.costUsd,
     approvedAsWritten: run.approvedAsWritten,
     lookAgainOn: run.status === "no_draft" ? state.lookAgainOn : null,
-    recordedOn: run.recordedOn,
   };
 }
 
@@ -121,12 +117,11 @@ export async function createRun(
   return id;
 }
 
-/** Runs this desk started in the last 24 hours. The examples it came with don't count. */
+/** Runs this desk started in the last 24 hours. */
 export async function runsToday(workspaceId: string): Promise<number> {
   const rows = await (await db()).query<{ n: number }>(
     `select count(*)::int as n from run
-      where workspace_id = $1 and recorded_on is null
-        and created_at > now() - interval '24 hours'`,
+      where workspace_id = $1 and created_at > now() - interval '24 hours'`,
     [workspaceId],
   );
   return rows[0].n;
@@ -150,7 +145,7 @@ export async function listRuns(workspaceId: string): Promise<RunSummary[]> {
     }
   >(
     `select id, workspace_id, status, prospect, headline, opening, approved_as_written,
-            cost_usd, worked_ms, attempt, lease_until, recorded_on, created_at, finished_at,
+            cost_usd, worked_ms, attempt, lease_until, created_at, finished_at,
             state->>'next' as next,
             state->>'lookAgainOn' as look_again_on,
             (select (j->'points'->>'total')::int

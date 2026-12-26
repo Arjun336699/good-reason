@@ -20,16 +20,13 @@ function Card({ children }: { children: ReactNode }) {
   );
 }
 
-/** Only the desk that started the run may act, and only on what is on the screen. */
-export const canAct = (run: FollowedRun) => run.mine && run.caughtUp;
-
 export function QuestionCard({
   run,
   question,
 }: Props & { question: Question }) {
   const [text, setText] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
-  const allowed = canAct(run);
+  const allowed = run.caughtUp;
   const busy = run.busy === "answer";
   const { source } = question;
 
@@ -154,7 +151,7 @@ export function StopCard({ run, stop }: Props & { stop: Stop }) {
       {stop.canOverride && run.summary.status === "stopped" && (
         <Button
           className="mt-5"
-          disabled={!canAct(run)}
+          disabled={!run.caughtUp}
           busy={run.busy === "carry_on"}
           onClick={() => run.act({ do: "carry_on" })}
         >
@@ -184,7 +181,7 @@ export function NoDraftCard({ run, noDraft }: Props & { noDraft: NoDraft }) {
           noDraft.lookAgainOn && isDue(noDraft.lookAgainOn) ? "main" : "other"
         }
         className="mt-5"
-        disabled={!canAct(run) || run.summary.status !== "no_draft"}
+        disabled={!run.caughtUp || run.summary.status !== "no_draft"}
         busy={run.busy === "look_again"}
         onClick={() => run.act({ do: "look_again" })}
       >
@@ -207,7 +204,7 @@ export function FailureCard({ run, message }: Props & { message: string }) {
       <Button
         look="main"
         className="mt-5"
-        disabled={!canAct(run)}
+        disabled={!run.caughtUp}
         busy={run.busy === "try_again"}
         onClick={() => run.act({ do: "try_again" })}
       >
@@ -222,7 +219,7 @@ export function FailureCard({ run, message }: Props & { message: string }) {
 export function AddNote({ run }: Props) {
   const [text, setText] = useState("");
   const allowed =
-    canAct(run) && ["ready", "no_draft"].includes(run.summary.status);
+    run.caughtUp && ["ready", "no_draft"].includes(run.summary.status);
   return (
     <form
       className="mt-5 border-t border-rule pt-5"

@@ -49,8 +49,7 @@ export function Letter({ run, draft, onVersion, notes, lit }: Props) {
   const { drafts, prospect, caution } = run.view;
   const newest = draft === drafts.at(-1);
   const to = prospect ?? run.summary.prospect;
-  const careful =
-    caution !== null && run.summary.status === "ready" && run.mine;
+  const careful = caution !== null && run.summary.status === "ready";
 
   return (
     <div className="space-y-4">
@@ -402,7 +401,7 @@ function AtWork({ writing }: { writing: Writing }) {
       <p className="flex items-center gap-2 font-medium">
         <Spinner />
         {reading
-          ? "A second Claude is reading it"
+          ? "A second Gemini is reading it"
           : attempt === 2
             ? "Writing it again"
             : "Writing"}
@@ -429,7 +428,7 @@ function AtWork({ writing }: { writing: Writing }) {
   );
 }
 
-/** The draft sentence by sentence, as Claude writes it. A version that didn't pass is struck out. */
+/** The draft sentence by sentence, as Gemini writes it. A version that didn't pass is struck out. */
 function Pencil({ writing, person }: { writing: Writing; person: Person }) {
   const { sentences, turnedDown } = writing;
   return (

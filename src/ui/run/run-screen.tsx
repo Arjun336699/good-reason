@@ -19,13 +19,7 @@ import { Button } from "../kit";
 import { Evidence, hasEvidence, PageLink } from "./evidence";
 import { History } from "./history";
 import { EmptySheet, footnotes, Letter } from "./letter";
-import {
-  canAct,
-  FailureCard,
-  NoDraftCard,
-  QuestionCard,
-  StopCard,
-} from "./outcome";
+import { FailureCard, NoDraftCard, QuestionCard, StopCard } from "./outcome";
 import { Steps, StepsInShort } from "./steps";
 import { type FollowedRun, useRun } from "./use-run";
 
@@ -62,7 +56,7 @@ export function RunScreen({
       view.failure,
   );
   const mayChoose =
-    canAct(run) &&
+    run.caughtUp &&
     run.busy === null &&
     ["ready", "no_draft", "skipped"].includes(run.summary.status);
 
@@ -177,7 +171,7 @@ function Confirmed({ person }: { person: Person }) {
 function Head({ id, run }: { id: string; run: FollowedRun }) {
   const router = useRouter();
   const [sure, setSure] = useState(false);
-  const { summary, mine, replaying, view } = run;
+  const { summary, replaying, view } = run;
   const prospect = view.prospect ?? summary.prospect;
   const going = isGoing(summary.status);
 
@@ -209,7 +203,6 @@ function Head({ id, run }: { id: string; run: FollowedRun }) {
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
           {!going && run.caughtUp && (
             <p className="mr-2 text-small text-ink-3">
-              {summary.recordedOn && `Recorded on ${day(summary.recordedOn)}. `}
               Took {duration(summary.workedMs)} and cost{" "}
               {money(summary.costUsd)}
             </p>
@@ -225,23 +218,21 @@ function Head({ id, run }: { id: string; run: FollowedRun }) {
               Skip to the end
             </Button>
           ) : going ? (
-            mine && (
-              <Button
-                size="small"
-                busy={run.busy === "stop"}
-                onClick={() => run.act({ do: "stop" })}
-              >
-                <Square aria-hidden className="size-3" fill="currentColor" />
-                Stop
-              </Button>
-            )
+            <Button
+              size="small"
+              busy={run.busy === "stop"}
+              onClick={() => run.act({ do: "stop" })}
+            >
+              <Square aria-hidden className="size-3" fill="currentColor" />
+              Stop
+            </Button>
           ) : (
             <Button size="small" onClick={run.replay}>
               <Play aria-hidden className="size-3" fill="currentColor" />
               Replay
             </Button>
           )}
-          {mine && !going && !replaying && (
+          {!going && !replaying && (
             <Button
               size="small"
               look={sure ? "gone" : "faint"}

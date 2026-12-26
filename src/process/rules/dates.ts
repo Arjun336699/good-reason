@@ -92,30 +92,6 @@ export function dateIsOnPage(date: string | null, page: string): boolean {
   );
 }
 
-/** Search engines report a page's age as "April 30, 2026" or "3 days ago". */
-export function datesAgree(
-  date: string | null,
-  pageAge: string | null,
-  today: Date,
-): boolean {
-  const age = ageInDays(date, today);
-  if (age === null || !pageAge) return false;
-  const ago = pageAge.match(/(\d+)\s+(hour|day|week|month|year)s?\s+ago/i);
-  let pageDays: number;
-  if (ago) {
-    const unit = { hour: 1 / 24, day: 1, week: 7, month: 30.4, year: 365 }[
-      ago[2].toLowerCase() as "hour"
-    ];
-    pageDays = Number(ago[1]) * unit;
-  } else {
-    const parsed = Date.parse(pageAge);
-    if (Number.isNaN(parsed)) return false;
-    pageDays = (today.getTime() - parsed) / DAY_MS;
-  }
-  // A month is close enough: news is often dated a few days after the event.
-  return Math.abs(pageDays - age) <= 31;
-}
-
 export function addDays(date: Date, days: number): string {
   return new Date(date.getTime() + days * DAY_MS).toISOString().slice(0, 10);
 }

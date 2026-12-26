@@ -49,7 +49,7 @@ it("lets a draft say what the quote says", () => {
   ).toBeNull();
 });
 
-it("goes by the quote, not by Claude's own summary of the page", () => {
+it("goes by the quote, not by Gemini's own summary of the page", () => {
   expect(claims("Your 14 entities take eleven days to close.")).toBe(
     "“14” isn't in any source.",
   );

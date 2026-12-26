@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { loadRunForScreen } from "@/server/run-for-screen";
-import { loadRun } from "@/store/runs";
+import { loadOwnRun, loadRunForScreen } from "@/server/run-for-screen";
 import { RunScreen } from "@/ui/run/run-screen";
 
 type Props = PageProps<"/runs/[id]">;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const run = await loadRun((await params).id);
+  const run = await loadOwnRun((await params).id);
   return { title: run?.prospect.name ?? "Not found" };
 }
 

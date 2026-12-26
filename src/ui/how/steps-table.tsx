@@ -9,23 +9,23 @@ const WHAT_HAPPENS: Record<Step, { does: string; by: string }> = {
   },
   person: {
     does: "Finds out who this is, and if they still work there. If they moved on, or if several people fit, it asks you.",
-    by: "Claude",
+    by: "Gemini",
   },
   news: {
     does: "Reads news, interviews, job ads and company pages of the last 12 months, and copies out the words that matter.",
-    by: "Claude",
+    by: "Gemini",
   },
   proof: {
-    does: "Looks for each quote on the page it came from, word for word. What isn't there is struck out.",
-    by: "Code",
+    does: "Opens each page again and copies from it, without knowing the quote. Code compares the two word for word. What isn't there is struck out.",
+    by: "Gemini and code",
   },
   reason: {
-    does: `Claude says what each finding is about. Code turns that into points and picks the best one. Under ${ENOUGH_POINTS} of ${MOST_POINTS}, nothing gets written.`,
-    by: "Claude and code",
+    does: `Gemini says what each finding is about. Code turns that into points and picks the best one. Under ${ENOUGH_POINTS} of ${MOST_POINTS}, nothing gets written.`,
+    by: "Gemini and code",
   },
   draft: {
-    does: "Claude writes 50 to 80 words around that one reason. Code checks each name and number against the quotes, and a second Claude reads it as the person who would get it.",
-    by: "Claude and code",
+    does: "Gemini writes 50 to 80 words around that one reason. Code checks each name and number against the quotes, and a second Gemini reads it as the person who would get it.",
+    by: "Gemini and code",
   },
   review: {
     does: "You read it next to its sources, change what you like, and approve or skip it. Nothing is ever sent from here.",

@@ -88,7 +88,7 @@ export function useRun(id: string, initial: RunForScreen) {
     view: useMemo(() => buildView(happened), [happened]),
     /** The events behind what is on the screen right now. */
     happened,
-    /** False while the screen is still showing what happened a moment ago. */
+    /** False while the screen still shows what happened a moment ago. Then nobody may act. */
     caughtUp: shown >= events.length && !replaying,
     offline: failedPolls >= 3,
     busy,

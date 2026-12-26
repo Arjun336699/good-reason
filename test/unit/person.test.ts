@@ -9,39 +9,35 @@ const URL = "https://harrow.example/news/cfo";
 
 type Move = NonNullable<PersonAnswer["move"]>;
 
-/** Claude found her at Harrow Mills, and read what comes next for her. */
+/** Gemini found her at Harrow Mills, and read what comes next for her. */
 const whatNext = (next: Pick<Move, "status" | "to_role" | "to_company">) =>
   decidePerson(
     { name: "Nadia Brandt", company: "Harrow Mills", role: "", note: "" },
     {
-      value: {
-        people: [
-          {
-            name: "Nadia Brandt",
-            first_name: "Nadia",
-            role: "Chief Financial Officer",
-            company: "Harrow Mills",
-            company_aliases: ["Harrow"],
-            since: "2019-11",
-            tell_apart: "Finance chief of a flour maker",
-            url: URL,
-            quote: null,
-            at_listed_company: true,
-          },
-        ],
-        move: {
-          ...next,
-          from_role: "Chief Financial Officer",
-          from_company: "Harrow Mills",
-          date: "2027-04-02",
+      people: [
+        {
+          name: "Nadia Brandt",
+          first_name: "Nadia",
+          role: "Chief Financial Officer",
+          company: "Harrow Mills",
+          company_aliases: ["Harrow"],
+          since: "2019-11",
+          tell_apart: "Finance chief of a flour maker",
           url: URL,
-          quote: "Brandt starts in the new job on April 2, 2027",
-          successor: { name: "Ola Stein", role: "Chief Financial Officer" },
+          quote: null,
+          at_listed_company: true,
         },
-        is_private_person: false,
+      ],
+      move: {
+        ...next,
+        from_role: "Chief Financial Officer",
+        from_company: "Harrow Mills",
+        date: "2027-04-02",
+        url: URL,
+        quote: "Brandt starts in the new job on April 2, 2027",
+        successor: { name: "Ola Stein", role: "Chief Financial Officer" },
       },
-      pages: [],
-      hits: [],
+      is_private_person: false,
     },
   );
 
@@ -55,7 +51,7 @@ it("doesn't ask about a new job at the same company", () => {
   expect(decision.person).toMatchObject({ role: "Chief Financial Officer" });
 });
 
-it("always says when someone has died, whatever else Claude filled in", () => {
+it("always says when someone has died, whatever else Gemini filled in", () => {
   const decision = whatNext({
     status: "has_died",
     to_role: "Chief Financial Officer",

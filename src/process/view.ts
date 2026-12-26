@@ -72,7 +72,7 @@ export type Writing = {
   sentences: Sentence[];
   /** The sentences are still those of the first attempt, which didn't pass. */
   turnedDown: boolean;
-  /** The second Claude is reading it. */
+  /** The second Gemini is reading it. */
   reading: boolean;
 };
 
@@ -83,6 +83,8 @@ export type RunView = {
   prospect: Prospect | null;
   person: Person | null;
   activity: ActivityView[];
+  /** Google's own links for the searches so far, to show as they are. */
+  suggestions: string[];
   findings: FindingView[];
   caution: Caution | null;
   traps: Trap[];
@@ -116,6 +118,7 @@ export function buildView(events: RunEvent[]): RunView {
     prospect: null,
     person: null,
     activity: [],
+    suggestions: [],
     caution: null,
     traps: [],
     writing: null,
@@ -135,9 +138,12 @@ export function buildView(events: RunEvent[]): RunView {
   for (const event of events) apply(view, event);
 
   const { found, proofs, judged, pickedId, ...rest } = view;
+  const current = view.steps.find((s) => s.state === "running")?.id ?? null;
   return {
     ...rest,
-    current: view.steps.find((s) => s.state === "running")?.id ?? null,
+    current,
+    // A search that broke off gets no answer any more.
+    activity: view.activity.filter((a) => a.ok !== null || a.step === current),
     findings: sortFindings(
       [...found.values()].map((finding) =>
         toFindingView(finding, proofs, judged, pickedId),
@@ -184,20 +190,24 @@ function apply(view: Building, { step, at, body }: RunEvent): void {
         (a) => a.kind === "search" && a.text === body.query && a.ok === null,
       );
       if (search) {
-        search.ok = body.hits > 0;
-        search.note =
-          body.problem ?? `${body.hits} result${body.hits === 1 ? "" : "s"}`;
+        search.ok = body.problem === null;
+        search.note = body.problem;
       }
       break;
     }
+    case "suggestions":
+      if (!view.suggestions.includes(body.html)) {
+        view.suggestions = [...view.suggestions, body.html];
+      }
+      break;
     case "page":
       view.activity.push({
         key: `${step}-p${view.activity.length}`,
         step,
         kind: "page",
-        text: body.title ?? body.url,
+        text: body.url.replace(/^https?:\/\/(?:www\.)?|\/$/gi, ""),
         url: body.url,
-        ok: body.ok,
+        ok: body.problem === null,
         note: body.problem,
       });
       break;
@@ -323,11 +333,12 @@ function startStep(
   if (index <= STEPS.indexOf("news")) {
     view.activity = view.activity.filter((a) => STEPS.indexOf(a.step) < index);
     if (!keep) {
+      view.suggestions = [];
       view.found.clear();
-      view.proofs.clear();
       view.traps = [];
     }
   }
+  if (index <= STEPS.indexOf("proof") && !keep) view.proofs.clear();
   if (index <= STEPS.indexOf("person")) view.person = null;
   if (index <= STEPS.indexOf("reason")) {
     view.judged.clear();
@@ -336,7 +347,7 @@ function startStep(
   }
 }
 
-/** Claude's last answer has been checked. What wasn't in it came from a first version. */
+/** Gemini's last answer has been checked. What wasn't in it came from a first version. */
 function dropUnchecked({ found, proofs }: Building): void {
   for (const id of found.keys()) if (!proofs.has(id)) found.delete(id);
 }

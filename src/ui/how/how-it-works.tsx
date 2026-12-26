@@ -20,7 +20,7 @@ export function HowItWorks() {
       <header>
         <h1 className="text-display font-bold">How it works</h1>
         <p className="mt-2 max-w-[44rem] text-lead text-ink-2">
-          Claude reads and writes. Plain code decides what counts as proven and
+          Gemini reads and writes. Plain code decides what counts as proven and
           which reason wins. You have the last word.
         </p>
       </header>
@@ -33,7 +33,7 @@ export function HowItWorks() {
       </Part>
       <Part
         title="How a reason earns its place"
-        about={`Claude never sees these points, so it can't write towards them. ${ENOUGH_POINTS} of ${MOST_POINTS} is the least a reason needs.`}
+        about={`Gemini never sees these points, so it can't write towards them. ${ENOUGH_POINTS} of ${MOST_POINTS} is the least a reason needs.`}
       >
         <Points />
       </Part>
@@ -164,7 +164,7 @@ const CASES: {
   {
     id: "bad_news",
     when: "The loudest news is bad news",
-    does: "Job cuts and lawsuits are the first thing a search finds, and the worst thing to open with. It looks for another reason, keeps words that would sting out of the draft, and warns you. A reason needs proof, but for that warning a headline is enough. If there is only bad news, it says to wait.",
+    does: "Job cuts and lawsuits are the first thing a search finds, and the worst thing to open with. It looks for another reason, keeps words that would sting out of the draft, and warns you. A reason needs proof. The warning comes even if nobody could confirm the news. If there is only bad news, it says to wait.",
   },
   {
     id: "same_name",
@@ -225,6 +225,7 @@ const ASSUMES = [
   "You start with a name, and a company or a job. That is what a prospect list has.",
   "Our records stand in for a CRM. Here they are a short, made-up list, and they answer the same questions: may we write to this person, and does somebody already?",
   "People care most about what they said themselves, and least about news of their company. The points for that are a judgement, ready to be tuned once there are replies to learn from.",
+  "Google opens the pages and never hands over their text. So proof means that two readings agree word for word, and the second one didn't know the quote. The link next to a quote opens the page with the words marked, for a look of your own.",
   "The first email is the hard part, so there are no follow-ups.",
   "You read every draft before it goes anywhere, and you'd rather answer a question than find a wrong guess in it.",
 ];

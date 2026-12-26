@@ -10,14 +10,14 @@
     "lint": "biome check",
     "format": "biome format --write",
     "test": "vitest run",
-    "fake": "node test/fake-claude/server.ts",
+    "fake": "node test/fake-gemini/server.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.25.0",
     "@electric-sql/pglite": "^0.6.4",
     "@fontsource-variable/newsreader": "^6.0.0",
     "@fontsource-variable/schibsted-grotesk": "^6.0.0",
+    "@google/genai": "^3.12.0",
     "@vercel/functions": "^4.0.8",
     "lucide-react": "^1.96.0",
     "next": "16.5.3",

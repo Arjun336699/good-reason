@@ -14,14 +14,15 @@ import {
 } from "@/store/runs";
 import { addSpend, holdBudget } from "@/store/spend";
 import { getPlaybook, listContacts } from "@/store/workspace";
-import { type Activity, type Answer, ask, ClaudeProblem } from "./claude";
 import type { Cost } from "./cost";
+import { type Answer, ask, GeminiProblem } from "./gemini";
 import { greeting } from "./letter";
 import { addDays } from "./rules/dates";
 import { checkDraft } from "./rules/draft-checks";
 import { LOOK_AGAIN_DAYS } from "./rules/score";
-import { findPage, quoteIsOnPage } from "./rules/text";
+import { pageKey } from "./rules/text";
 import { type RunState, requestsIn, type Stage } from "./state";
+import { copyFrom } from "./steps/copy";
 import {
   ColdReadAnswer,
   coldReadChecks,
@@ -40,21 +41,22 @@ import {
   toSentences,
 } from "./steps/draft";
 import {
-  NEWS_WEB,
   NewsAnswer,
   newsPrompt,
   newsSystem,
-  PASTED,
   pastedOnlyPrompt,
   toFinding,
+  trapsIn,
 } from "./steps/news";
 import {
+  basisOf,
+  confirm,
   decidePerson,
   PersonAnswer,
   personPrompt,
   personSystem,
 } from "./steps/person";
-import { findTraps, prove, type SourceText } from "./steps/proof";
+import { prove } from "./steps/proof";
 import {
   explainNoDraft,
   findCaution,
@@ -70,10 +72,10 @@ import type {
   Draft,
   Finding,
   Person,
+  Proof,
   Prospect,
   RunStatus,
   Step,
-  Trap,
 } from "./types";
 
 /**
@@ -87,7 +89,6 @@ import type {
  * so that a stage it has started can always finish.
  */
 const HAND_OVER_AFTER_MS = 150_000;
-const RETRY_AFTER_MS = [1_500, 5_000];
 
 type Work = {
   run: Run;
@@ -111,6 +112,7 @@ const STAGES: Record<Stage, (work: Work) => Promise<Result>> = {
   records,
   person,
   news,
+  proof,
   reason,
   draft,
 };
@@ -159,11 +161,11 @@ async function workOnRun(run: Run, handOverAt: number): Promise<void> {
 
   try {
     if (triedTooOften(run)) {
-      throw new ClaudeProblem("This run was cut off several times.");
+      throw new GeminiProblem("This run was cut off several times.");
     }
     giveBack = await holdBudget();
     if (!giveBack) {
-      throw new ClaudeProblem(
+      throw new GeminiProblem(
         "Today's budget for research is used up. It starts again tomorrow.",
       );
     }
@@ -171,17 +173,15 @@ async function workOnRun(run: Run, handOverAt: number): Promise<void> {
 
     while (state.next) {
       const stage = state.next;
-      const result = await withRetries(() =>
-        STAGES[stage]({
-          run,
-          prospect,
-          state,
-          playbook,
-          log,
-          today: new Date(),
-          ask: askAndCount(run.id, stage, log, cancel.signal),
-        }),
-      );
+      const result = await STAGES[stage]({
+        run,
+        prospect,
+        state,
+        playbook,
+        log,
+        today: new Date(),
+        ask: askAndCount(run.id, stage, log, cancel.signal),
+      });
       state = { ...state, ...result.state, next: result.next };
       prospect = result.prospect ?? prospect;
       await log.flush();
@@ -196,10 +196,10 @@ async function workOnRun(run: Run, handOverAt: number): Promise<void> {
     }
   } catch (error) {
     if (cancel.signal.aborted) return;
-    if (!(error instanceof ClaudeProblem))
+    if (!(error instanceof GeminiProblem))
       console.error("Run failed", run.id, error);
     const message =
-      error instanceof ClaudeProblem
+      error instanceof GeminiProblem
         ? error.message
         : "Something went wrong on our side.";
     log.add(state.next ?? "review", { kind: "failed", message });
@@ -210,20 +210,6 @@ async function workOnRun(run: Run, handOverAt: number): Promise<void> {
     // A call that is broken off still costs money, and nobody says how much. What was
     // held back for this run then counts as spent.
     if (!cancel.signal.aborted) await giveBack?.();
-  }
-}
-
-/** A dropped connection or a busy moment is worth another try. A wrong key isn't. */
-async function withRetries<T>(stage: () => Promise<T>): Promise<T> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await stage();
-    } catch (error) {
-      const wait = RETRY_AFTER_MS[attempt];
-      const retry = error instanceof ClaudeProblem && error.worthRetrying;
-      if (!retry || wait === undefined) throw error;
-      await new Promise((resolve) => setTimeout(resolve, wait));
-    }
   }
 }
 
@@ -250,7 +236,7 @@ function askAndCount(
       await count(answer.cost);
       return answer;
     } catch (error) {
-      if (error instanceof ClaudeProblem) await count(error.cost);
+      if (error instanceof GeminiProblem) await count(error.cost);
       throw error;
     }
   };
@@ -293,15 +279,18 @@ async function records({
 async function person(work: Work): Promise<Result> {
   const { run, prospect, state, playbook, log, today } = work;
   log.add("person", { kind: "step_started" });
-  const answer = await work.ask({
+  const { value } = await work.ask({
     system: personSystem,
     prompt: personPrompt(prospect, today),
     schema: PersonAnswer,
     effort: "low",
-    web: { searches: 3, pages: 3 },
-    onActivity: (activity) => showActivity(log, "person", activity),
+    web: "search",
+    onActivity: (activity) => log.add("person", activity),
   });
-  const decision = decidePerson(prospect, answer);
+  let decision = decidePerson(prospect, value);
+  const basis = basisOf(prospect, decision);
+  const copied = basis && (await copyFrom(basis, work.ask));
+  if (copied) decision = confirm(decision, copied);
 
   if (decision.question) {
     log.add("person", {
@@ -310,7 +299,7 @@ async function person(work: Work): Promise<Result> {
       tone: "ask",
     });
     log.add("person", { kind: "question", question: decision.question });
-    const { move } = answer.value;
+    const { move } = value;
     return {
       state: {
         candidates: decision.candidates,
@@ -347,13 +336,13 @@ async function person(work: Work): Promise<Result> {
   return { state: { person: found }, prospect: settled, next: "news" };
 }
 
-// 3 and 4. What is new, and is it true?
+// 3. What's new
 
 async function news(work: Work): Promise<Result> {
   const { prospect, state, playbook, log, today } = work;
   const who = known(state.person);
   const { pastedOnly } = state;
-  // Findings from an earlier look stay, and new ones get the next numbers.
+  // What an earlier look found stays, and new findings get the next numbers.
   const earlier = pastedOnly ? state.findings : [];
   const found: Finding[] = [];
   const take = (raw: unknown, index: number) => {
@@ -371,29 +360,64 @@ async function news(work: Work): Promise<Result> {
       : newsPrompt(who, prospect.note, today),
     schema: NewsAnswer,
     effort: pastedOnly ? "low" : "medium",
-    web: pastedOnly ? undefined : NEWS_WEB,
+    web: pastedOnly ? undefined : "search",
     list: { key: "findings", onItem: take },
-    onActivity: (activity) => showActivity(log, "news", activity),
+    onActivity: (activity) => log.add("news", activity),
   });
   // What came in on the way may have been a first version. This is the last one.
   answer.value.findings.forEach(take);
   const findings = found.slice(0, answer.value.findings.length).filter(Boolean);
+  for (const trap of trapsIn(answer, prospect.note))
+    log.add("news", { kind: "trap", trap });
   log.add("news", {
     kind: "step_finished",
     result:
       findings.length === 0
         ? "Nothing worth reporting"
-        : `${count(findings.length, "finding")}${pastedOnly ? " in what you pasted" : ` from ${count(answer.pages.length, "page")}`}`,
+        : `${count(findings.length, "finding")}${pastedOnly ? " in what you pasted" : ""}`,
     tone: "plain",
   });
+  return {
+    state: {
+      findings: [...earlier, ...findings],
+      proofs: pastedOnly ? state.proofs : [],
+      pastedOnly: false,
+    },
+    next: "proof",
+  };
+}
 
-  log.add("proof", { kind: "step_started", keep: pastedOnly });
-  const proofs = findings.map((finding) =>
-    prove(finding, who, { ...answer, note: prospect.note }, today),
+// 4. Proof
+
+async function proof(work: Work): Promise<Result> {
+  const { prospect, state, log, today } = work;
+  const who = known(state.person);
+  // What an earlier look has proven stays proven.
+  const open = state.findings.filter(
+    ({ id }) => !state.proofs.some((p) => p.id === id),
   );
-  for (const proof of proofs) log.add("proof", { kind: "proof", proof });
-  const traps = allTraps(answer, prospect.note);
-  for (const trap of traps) log.add("proof", { kind: "trap", trap });
+  const proofs: Proof[] = [];
+  const check = (findings: Finding[], text: string | null) => {
+    for (const finding of findings) {
+      const proof = prove(finding, who, text, today);
+      proofs.push(proof);
+      log.add("proof", { kind: "proof", proof });
+    }
+  };
+
+  log.add("proof", { kind: "step_started", keep: state.proofs.length > 0 });
+  // One look at each page is enough, however many quotes come from it.
+  const pages = Map.groupBy(open, ({ url }) => url && pageKey(url));
+  const looks = await Promise.allSettled(
+    [...pages.values()].map(async (findings) => {
+      const { url } = findings[0];
+      if (url === null) return check(findings, prospect.note);
+      const quotes = findings.map(({ quote }) => quote);
+      check(findings, await copyFrom({ url, quotes, who }, work.ask));
+    }),
+  );
+  const broken = looks.find((look) => look.status === "rejected");
+  if (broken) throw broken.reason;
   const proven = proofs.filter((p) => p.ok).length;
   log.add("proof", {
     kind: "step_finished",
@@ -403,32 +427,7 @@ async function news(work: Work): Promise<Result> {
         : `${proven} of ${count(proofs.length, "quote")} found word for word`,
     tone: proven > 0 ? "good" : "plain",
   });
-
-  return {
-    state: {
-      findings: [...earlier, ...findings],
-      proofs: [...(pastedOnly ? state.proofs : []), ...proofs],
-      pastedOnly: false,
-    },
-    next: "reason",
-  };
-}
-
-/** Lines for AI tools that either the code or Claude spotted, one for each text. */
-function allTraps({ value, pages }: Answer<NewsAnswer>, note: string): Trap[] {
-  const pasted: SourceText = { url: null, text: note };
-  const texts = [...pages, pasted];
-  const reported = value.text_for_ai.flatMap(({ url, quote }) => {
-    const text = url === PASTED ? pasted : findPage(pages, url);
-    return text && quoteIsOnPage(quote, text.text)
-      ? [{ url: text.url, quote }]
-      : [];
-  });
-  const byText = new Map<string | null, Trap>();
-  for (const trap of [...findTraps(texts), ...reported]) {
-    if (!byText.has(trap.url)) byText.set(trap.url, trap);
-  }
-  return [...byText.values()];
+  return { state: { proofs: [...state.proofs, ...proofs] }, next: "reason" };
 }
 
 // 5. The reason
@@ -638,38 +637,4 @@ const us = ({ sender, company }: Playbook) => ({ rep: sender.name, company });
 
 function count(n: number, thing: string): string {
   return `${n} ${thing}${n === 1 ? "" : "s"}`;
-}
-
-function showActivity(log: EventLog, step: Step, activity: Activity): void {
-  switch (activity.kind) {
-    case "search":
-      log.add(step, { kind: "search", query: activity.query });
-      break;
-    case "searched":
-      log.add(step, {
-        kind: "searched",
-        query: activity.query,
-        hits: activity.hits.length,
-        problem: activity.problem,
-      });
-      break;
-    case "page":
-      log.add(step, {
-        kind: "page",
-        url: activity.page.url,
-        title: activity.page.title,
-        ok: true,
-        problem: null,
-      });
-      break;
-    case "page_failed":
-      log.add(step, {
-        kind: "page",
-        url: activity.url,
-        title: null,
-        ok: false,
-        problem: activity.problem,
-      });
-      break;
-  }
 }

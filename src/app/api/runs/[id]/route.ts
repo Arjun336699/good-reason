@@ -4,9 +4,9 @@ import { act, NotNow } from "@/process/actions";
 import { isGoing } from "@/process/types";
 import { readBody, refuse } from "@/server/answers";
 import { deskId } from "@/server/desk";
-import { loadRunForScreen } from "@/server/run-for-screen";
+import { loadOwnRun, loadRunForScreen } from "@/server/run-for-screen";
 import { workInBackground } from "@/server/work";
-import { deleteRun, deskNeedsWorker, loadRun } from "@/store/runs";
+import { deleteRun, deskNeedsWorker } from "@/store/runs";
 
 export const maxDuration = 300;
 
@@ -48,25 +48,18 @@ const Action = z.discriminatedUnion("do", [
 /** Everything a person can do to a run. */
 export async function POST(request: NextRequest, { params }: Context) {
   const { id } = await params;
-  const desk = await deskId();
   const input = await readBody(request, Action);
   if (!input.ok) return input.refusal;
 
-  const run = await loadRun(id);
+  const run = await loadOwnRun(id);
   if (!run) return refuse(404, "This run doesn't exist, or was deleted.");
-  if (run.workspaceId !== desk) {
-    return refuse(
-      403,
-      "This run is on someone else's desk. You can only look.",
-    );
-  }
   try {
     await act(run, input.body);
   } catch (error) {
     if (error instanceof NotNow) return refuse(409, error.message);
     throw error;
   }
-  workInBackground(desk, request);
+  workInBackground(run.workspaceId, request);
   return new Response(null, { status: 204 });
 }
 

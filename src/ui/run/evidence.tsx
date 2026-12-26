@@ -31,7 +31,7 @@ type Props = {
 };
 
 export function Evidence({ view, notes, lit, onUse }: Props) {
-  const { findings, activity, traps, current } = view;
+  const { findings, activity, suggestions, traps, current } = view;
   const used = findings.filter((f) => !isOut(f));
   const out = findings.filter(isOut);
   const list = useGlide();
@@ -73,6 +73,7 @@ export function Evidence({ view, notes, lit, onUse }: Props) {
           <LeftOut key={item.finding.id} item={item} onUse={onUse} />
         ))}
       </ul>
+      {suggestions.length > 0 && <OnGoogle suggestions={suggestions} />}
     </div>
   );
 }
@@ -125,11 +126,7 @@ function Trail({
                 item.text
               )}
             </span>
-            <span className="shrink-0 text-ink-3">
-              {item.kind === "page" && item.ok
-                ? hostOf(item.url ?? "")
-                : item.note}
-            </span>
+            <span className="shrink-0 text-ink-3">{item.note}</span>
           </li>
         ))}
       </ul>
@@ -143,6 +140,26 @@ function TrailMark({ item }: { item: ActivityView }) {
   if (item.kind === "search") return <Search aria-hidden className={look} />;
   if (item.ok) return <FileText aria-hidden className={look} />;
   return <Ban aria-hidden className={look} />;
+}
+
+/**
+ * Google asks whoever shows what its search found to show its own links as well, and to
+ * leave them as they are. In a frame their styles stay apart from ours, and no script runs.
+ */
+function OnGoogle({ suggestions }: { suggestions: string[] }) {
+  return (
+    <section aria-label="More on Google" className="space-y-2">
+      {suggestions.map((html) => (
+        <iframe
+          key={html}
+          title="Searches to go on with"
+          sandbox="allow-popups allow-popups-to-escape-sandbox"
+          srcDoc={`<base target="_blank">${html}`}
+          className="h-16 w-full"
+        />
+      ))}
+    </section>
+  );
 }
 
 function TrapNote({ trap }: { trap: Trap }) {
@@ -330,13 +347,8 @@ function LeftOut({
   item: FindingView;
   onUse: Props["onUse"];
 }) {
-  const { judgement, proof, state } = item;
+  const { finding, judgement, proof, state } = item;
   const dropped = state === "dropped";
-  // Nobody could check the quote of this bad news, so it shows the headline instead.
-  const headline = judgement ? proof?.headline : undefined;
-  const finding = headline
-    ? { ...item.finding, quote: headline }
-    : item.finding;
   const why = dropped ? proof?.problem : judgement?.ruledOut;
   const mayUse = onUse && judgement && !judgement.offLimits;
   return (

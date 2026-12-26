@@ -17,7 +17,7 @@ const EMPTY: Prospect = { name: "", company: "", role: "", note: "" };
 
 type Props = {
   asked: Prospect;
-  /** False as long as no Claude key is set. */
+  /** False as long as no Gemini key is set. */
   canStart: boolean;
   /** Nothing was started from this desk yet, so the examples stand open. */
   isNew: boolean;
@@ -122,9 +122,8 @@ export function Start({ asked, canStart, isNew, onStarted }: Props) {
         <Problem>{problem}</Problem>
         {!canStart && (
           <p className="mt-3 text-small text-ink-2">
-            New runs need a Claude key, and none is set yet. In Vercel, add
-            ANTHROPIC_API_KEY under Settings, Environment Variables, and
-            redeploy.
+            New runs need a Gemini key, and none is set yet. In Vercel, add
+            GEMINI_API_KEY under Settings, Environment Variables, and redeploy.
           </p>
         )}
       </div>

@@ -3,20 +3,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EXAMPLES } from "../src/playbook/examples.ts";
 import { plus } from "../src/process/cost.ts";
-import { type RunSummary, STEPS } from "../src/process/types.ts";
-import type { Recording } from "../src/store/recordings.ts";
+import {
+  type EventBody,
+  type RunEvent,
+  type RunSummary,
+  STEPS,
+} from "../src/process/types.ts";
 
 /**
  * Runs the six examples on a live site, on a desk of its own, and prints what came out, how
- * long it took and what it cost. This is the only check that asks the real Claude, so it
- * costs a few dollars each time.
+ * long it took and what it cost. This is the only check that asks the real Gemini, so it
+ * costs a dollar or two each time.
  *
  *   node scripts/live-check.ts https://good-reason.vercel.app
- *
- * With --keep, these runs also become the ones that every new desk starts with.
  */
 
-const RECORDED = new URL("../src/playbook/recorded/runs.json", import.meta.url);
 const EVERYTHING = join(tmpdir(), "good-reason-live-check.json");
 
 const EXPECTED: Record<(typeof EXAMPLES)[number]["id"], string> = {
@@ -28,7 +29,7 @@ const EXPECTED: Record<(typeof EXAMPLES)[number]["id"], string> = {
   do_not_write: "stopped",
 };
 
-const [site, keep] = process.argv.slice(2);
+const [site] = process.argv.slice(2);
 if (!site) throw new Error("Which site? Give its address.");
 
 const visit = await fetch(site);
@@ -55,47 +56,51 @@ for (let going = ids.length; going > 0; ) {
   going = runs.filter((r) => ["queued", "working"].includes(r.status)).length;
 }
 
-const recordings = await Promise.all(
-  ids.map((id) => call<Recording>(`/api/runs/${id}/recording`)),
+type Finished = { summary: RunSummary; events: RunEvent[] };
+const finished = await Promise.all(
+  ids.map((id) => call<Finished>(`/api/runs/${id}`)),
 );
-await writeFile(EVERYTHING, JSON.stringify(recordings, null, 2));
+await writeFile(EVERYTHING, JSON.stringify(finished, null, 2));
 
 for (const [index, { id, situation }] of EXAMPLES.entries()) {
-  const run = recordings[index];
-  const outcome = outcomeOf(run);
+  const { summary, events } = finished[index];
+  const outcome = outcomeOf(summary, events);
   const surprise = outcome === EXPECTED[id] ? "" : ` (NOT ${EXPECTED[id]})`;
-  console.log(`\n${"─".repeat(80)}\n${situation}: ${run.prospect.name}`);
+  console.log(`\n${"─".repeat(80)}\n${situation}: ${summary.prospect.name}`);
   console.log(
-    `${outcome}${surprise}, ${seconds(run.workedMs)}, ${usd(run.costUsd)}`,
+    `${outcome}${surprise}, ${seconds(summary.workedMs)}, ${usd(summary.costUsd)}`,
   );
-  showSteps(run);
-  showOutcome(run);
-  showFindings(run);
-  showDraft(run);
+  showSteps(events);
+  showOutcome(events);
+  showFindings(events);
+  showDraft(events);
 }
 
-const total = recordings.reduce((sum, run) => sum + run.costUsd, 0);
+const total = finished.reduce((sum, { summary }) => sum + summary.costUsd, 0);
 console.log(`\nAll six cost ${usd(total)}. Every detail is in ${EVERYTHING}.`);
 
-if (keep === "--keep") {
-  await writeFile(RECORDED, `${JSON.stringify(recordings, null, 2)}\n`);
-  console.log("Every new desk starts with these runs from the next deploy on.");
+/** Everything of one kind, in the order it happened. */
+function all<Kind extends EventBody["kind"]>(events: RunEvent[], kind: Kind) {
+  return events
+    .map(({ body }) => body)
+    .filter(
+      (body): body is Extract<EventBody, { kind: Kind }> => body.kind === kind,
+    );
 }
 
-function outcomeOf({ status, state, events }: Recording): string {
-  if (status === "ready" && state.caution) return "ready, with care";
+function outcomeOf({ status }: RunSummary, events: RunEvent[]): string {
+  if (status === "ready" && all(events, "caution").length > 0) {
+    return "ready, with care";
+  }
   if (status !== "question") return status;
-  const asked = events.findLast(({ body }) => body.kind === "question")?.body;
-  return `question, ${asked?.kind === "question" && asked.question.kind}`;
+  return `question, ${all(events, "question").at(-1)?.question.kind}`;
 }
 
-/** What each step that asks Claude took, what it searched for, and which pages opened. */
-function showSteps({ events }: Recording): void {
+/** What each step that asks Gemini took, what it searched for, and which pages opened. */
+function showSteps(events: RunEvent[]): void {
   for (const step of STEPS) {
     const own = events.filter((event) => event.step === step);
-    const costs = own.flatMap(({ body }) =>
-      body.kind === "cost" ? [body.cost] : [],
-    );
+    const costs = all(own, "cost").map(({ cost }) => cost);
     if (costs.length === 0) continue;
     const { usd: spent, tokens } = costs.reduce(plus);
     const ms = Date.parse(own[own.length - 1].at) - Date.parse(own[0].at);
@@ -103,53 +108,63 @@ function showSteps({ events }: Recording): void {
       `  ${step}: ${seconds(ms)}, ${usd(spent)}, questions ${costs.length}, ` +
         `tokens read ${tokens.read}, reread ${tokens.reread}, written ${tokens.written}`,
     );
-    for (const { body } of own) {
-      if (body.kind === "searched") {
-        console.log(`    “${body.query}” ${body.problem ?? body.hits}`);
-      }
-      if (body.kind === "page") {
-        console.log(`    ${body.url} ${body.problem ?? "opened"}`);
-      }
+    for (const { query, problem } of all(own, "searched")) {
+      console.log(`    “${query}” ${problem ?? ""}`);
+    }
+    for (const { url, problem } of all(own, "page")) {
+      console.log(`    ${url} ${problem ?? "opened"}`);
     }
   }
 }
 
 /** Who it found, and what it asks or says when there is no draft. */
-function showOutcome({ headline, state, events }: Recording): void {
-  if (state.person) {
-    const { name, role, company, since, source } = state.person;
+function showOutcome(events: RunEvent[]): void {
+  for (const { person } of all(events, "person")) {
+    const { name, role, company, since, source } = person;
     console.log(
       `${name}, ${role}, ${company}, since ${since}, ` +
         `${source?.checked ? "confirmed" : "NOT confirmed"} on ${source?.url}`,
     );
   }
-  console.log(`Headline: ${headline}`);
-  for (const { body } of events) {
-    if (body.kind === "question") {
-      console.log(body.question.text);
-      for (const { label, detail } of body.question.options) {
-        console.log(`  ( ) ${label}. ${detail}`);
-      }
+  for (const { question } of all(events, "question")) {
+    console.log(`${question.title}. ${question.text}`);
+    for (const { label, detail } of question.options) {
+      console.log(`  ( ) ${label}. ${detail}`);
     }
-    if (body.kind === "no_draft") console.log(body.noDraft.text);
-    if (body.kind === "stopped") console.log(body.stop.text);
-    if (body.kind === "trap") {
-      console.log(`Line for AI tools on ${body.trap.url}: ${body.trap.quote}`);
+    if (question.source) {
+      const { url, quote, checked } = question.source;
+      console.log(`  “${quote}” ${checked ? "" : "NOT "}confirmed on ${url}`);
     }
+  }
+  for (const { noDraft } of all(events, "no_draft")) {
+    console.log(`${noDraft.title}. ${noDraft.text}`);
+  }
+  for (const { stop } of all(events, "stopped")) {
+    console.log(`${stop.title}. ${stop.text}`);
+  }
+  for (const { trap } of all(events, "trap")) {
+    console.log(`Line for AI tools on ${trap.url}: ${trap.quote}`);
   }
 }
 
-function showFindings({ state }: Recording): void {
-  for (const finding of state.findings) {
-    const proof = state.proofs.find((p) => p.id === finding.id);
-    const judged = state.judgements.find((j) => j.id === finding.id);
-    const verdict = proof?.problem ?? judged?.ruledOut ?? "possible";
+function showFindings(events: RunEvent[]): void {
+  const reason = all(events, "picked").at(-1)?.id;
+  for (const { proof } of all(events, "proof")) {
+    const { id } = proof;
+    const finding = all(events, "finding").findLast(
+      (event) => event.finding.id === id,
+    )?.finding;
+    const judged = all(events, "judged").findLast(
+      ({ judgement }) => judgement.id === id,
+    )?.judgement;
+    if (!finding) continue;
+    const verdict = proof.problem ?? judged?.ruledOut ?? "possible";
     console.log(
-      `${finding.id === state.reasonId ? "*" : " "} ${finding.id} ${finding.title} [${verdict}]`,
+      `${id === reason ? "*" : " "} ${id} ${finding.title} [${verdict}]`,
     );
     console.log(
       `     “${finding.quote}” ${finding.publisher}, ${finding.date} ` +
-        `(date from ${proof?.dateFrom}), ${finding.url}`,
+        `(date from ${proof.dateFrom}), ${finding.url}`,
     );
     if (!judged) continue;
     const { story, link, fresh, total: points } = judged.points;
@@ -158,15 +173,16 @@ function showFindings({ state }: Recording): void {
         `${judged.problemId}, ${judged.why}`,
     );
   }
-  const { news = [], avoid = [] } = state.caution ?? {};
-  for (const { what, date } of news) {
-    console.log(`  Handle with care: ${what}, ${date}`);
+  for (const { caution } of all(events, "caution")) {
+    for (const { what, date } of caution.news) {
+      console.log(`  Handle with care: ${what}, ${date}`);
+    }
+    console.log(`  Avoid: ${caution.avoid.join(", ")}`);
   }
-  if (avoid.length > 0) console.log(`  Avoid: ${avoid.join(", ")}`);
 }
 
-function showDraft({ state }: Recording): void {
-  const draft = state.drafts.at(-1);
+function showDraft(events: RunEvent[]): void {
+  const draft = all(events, "draft").at(-1)?.draft;
   if (!draft) return;
   console.log(`\nSubject: ${draft.subject}\n${draft.greeting}`);
   for (const { text, source } of draft.sentences) {

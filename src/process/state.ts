@@ -11,7 +11,13 @@ import type {
  * What a run knows so far. Saved after every stage, so a run that is cut off, or that
  * waits a day for the rep's answer, carries on from the last finished stage.
  */
-export type Stage = "records" | "person" | "news" | "reason" | "draft";
+export type Stage =
+  | "records"
+  | "person"
+  | "news"
+  | "proof"
+  | "reason"
+  | "draft";
 
 export type RunState = {
   /** The stage to do next. Null when the run is waiting for the rep, or is over. */
