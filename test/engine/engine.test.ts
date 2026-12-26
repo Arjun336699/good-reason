@@ -12,7 +12,7 @@ import {
 import { act } from "@/process/actions";
 import { workOnDesk } from "@/process/engine";
 import { costsOf, historyOf } from "@/process/history";
-import type { Prospect } from "@/process/types";
+import type { Prospect, Sentence } from "@/process/types";
 import { buildView } from "@/process/view";
 import { db } from "@/store/db";
 import { addRecording, toRecording } from "@/store/recordings";
@@ -118,6 +118,42 @@ describe("the happy path", () => {
     expect(draft.checks.filter((c) => !c.ok)).toEqual([]);
     expect(draft.sentences[0]).toMatchObject({ source: "F1" });
     expect(draft.greeting).toBe("Hi Dana,");
+  });
+
+  it("shows the draft while it's being written, with the first try struck out", async () => {
+    const { id, view } = await start(
+      prospect("Dana Whitlock", "Corvane Foods"),
+    );
+    const events = await eventsAfter(id, 0);
+    const seen = events.flatMap(({ body }, index) =>
+      ["writing", "sentence", "reading"].includes(body.kind)
+        ? [buildView(events.slice(0, index + 1)).writing]
+        : [],
+    );
+    expect(
+      seen.map((now) => [
+        now?.attempt,
+        now?.sentences.length,
+        now?.turnedDown ? "struck out" : now?.reading ? "reading" : "writing",
+      ]),
+    ).toEqual([
+      [1, 0, "writing"],
+      [1, 1, "writing"],
+      [1, 2, "writing"],
+      [1, 3, "writing"],
+      [1, 4, "writing"],
+      [2, 4, "struck out"],
+      [2, 1, "writing"],
+      [2, 2, "writing"],
+      [2, 3, "writing"],
+      [2, 4, "writing"],
+      [2, 4, "reading"],
+    ]);
+    const words = (sentences: Sentence[] = []) => sentences.map((s) => s.text);
+    expect(words(seen.at(-1)?.sentences)).toEqual(
+      words(view.drafts[0].sentences),
+    );
+    expect(view.writing).toBeNull();
   });
 
   it("counts the cost of every call", async () => {

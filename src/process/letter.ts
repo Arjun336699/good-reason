@@ -1,7 +1,11 @@
 import { splitSentences } from "./rules/text";
-import type { Draft, Sentence } from "./types";
+import type { Draft, Person, Sentence } from "./types";
 
 /** The email as its reader gets it: on the screen, copied, or opened in a mail app. */
+
+export function greeting(person: Person): string {
+  return `Hi ${person.firstName},`;
+}
 
 /** What we say about ourselves starts a new paragraph. The rest stays together. */
 export function breakIntoParagraphs(sentences: Sentence[]): Sentence[] {

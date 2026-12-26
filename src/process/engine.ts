@@ -16,6 +16,7 @@ import { addSpend, holdBudget } from "@/store/spend";
 import { getPlaybook, listContacts } from "@/store/workspace";
 import { type Activity, type Answer, ask, ClaudeProblem } from "./claude";
 import type { Cost } from "./cost";
+import { greeting } from "./letter";
 import { addDays } from "./rules/dates";
 import { checkDraft } from "./rules/draft-checks";
 import { LOOK_AGAIN_DAYS } from "./rules/score";
@@ -30,12 +31,12 @@ import {
   type DraftBrief,
   draftPrompt,
   draftSystem,
-  greeting,
   problemsOf,
   proofsUsed,
   rewritePrompt,
   signOff,
   toColdRead,
+  toSentence,
   toSentences,
 } from "./steps/draft";
 import {
@@ -573,12 +574,19 @@ async function write(
     ...base
   }: { version: number; askedFor: string | null; rewrite: boolean },
 ): Promise<Draft> {
-  const { playbook } = work;
+  const { playbook, log } = work;
   const { value } = await work.ask({
     system: draftSystem(playbook),
     prompt,
     schema: DraftAnswer,
     effort: "medium",
+    list: {
+      key: "sentences",
+      onItem: (raw, index) => {
+        const sentence = toSentence(raw);
+        if (sentence) log.add("draft", { kind: "sentence", index, sentence });
+      },
+    },
   });
   const text = { subject: value.subject.trim(), sentences: toSentences(value) };
   const checks = checkDraft(text, {
@@ -604,6 +612,7 @@ async function write(
   // No point in a second opinion on a draft that has to be rewritten anyway.
   if (!rewrite && failures(drafted) > 0) return drafted;
 
+  log.add("draft", { kind: "reading" });
   const { value: read } = await work.ask({
     system: coldReadSystem,
     prompt: coldReadPrompt(brief, text, playbook, work.today),

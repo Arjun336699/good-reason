@@ -8,9 +8,15 @@ import {
   X,
 } from "lucide-react";
 import { Fragment, useState } from "react";
-import { bodyOf, paragraphsOf } from "@/process/letter";
+import {
+  bodyOf,
+  breakIntoParagraphs,
+  greeting,
+  paragraphsOf,
+} from "@/process/letter";
 import { hostOf, linkToQuote } from "@/process/rules/text";
-import type { Draft, Finding, Sentence } from "@/process/types";
+import type { Draft, Finding, Person, Sentence } from "@/process/types";
+import type { Writing } from "@/process/view";
 import { count, day } from "../format";
 import { Button, inputClass, Problem, Spinner } from "../kit";
 import { type Lit, NoteNumber } from "./evidence";
@@ -356,36 +362,16 @@ function Editor({
   );
 }
 
-/** The sheet before there is a draft on it. */
+/** The sheet before there is a finished draft on it. */
 export function EmptySheet({ run }: { run: FollowedRun }) {
-  const { writing, steps, answers } = run.view;
+  const { writing, person, steps, answers } = run.view;
   const { status } = run.summary;
-  const again = writing?.attempt === 2;
   const inLine =
     status === "queued" && steps[0].state === "waiting" && !answers.length;
   return (
     <section className="rounded-sheet bg-sheet/60 p-6 shadow-[inset_0_0_0_1px_var(--color-rule)]">
       {writing ? (
-        <>
-          <p className="flex items-center gap-2 font-medium">
-            <Spinner />
-            {again ? "Writing it again" : "Writing"}
-          </p>
-          {again && (
-            <ul className="mt-2 space-y-1 text-small text-ink-2">
-              {writing.problems.map((problem) => (
-                <li key={problem} className="flex items-start gap-2">
-                  <X
-                    aria-hidden
-                    className="mt-0.5 size-3.5 shrink-0 text-stop"
-                    strokeWidth={3}
-                  />
-                  {problem}
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
+        <AtWork writing={writing} />
       ) : (
         <p className="text-ink-2">
           {inLine
@@ -393,14 +379,76 @@ export function EmptySheet({ run }: { run: FollowedRun }) {
             : "The draft comes here, once there is a proven reason to write."}
         </p>
       )}
-      <div aria-hidden className="mt-6 space-y-3">
-        {["w-20", "w-full", "w-11/12", "w-4/5", "w-2/3"].map((width) => (
-          <div
-            key={width}
-            className={`h-3 rounded-full bg-rule/70 ${width} ${writing ? "animate-pulse" : ""}`}
-          />
-        ))}
-      </div>
+      {writing && person && writing.sentences.length > 0 ? (
+        <Pencil writing={writing} person={person} />
+      ) : (
+        <div aria-hidden className="mt-6 space-y-3">
+          {["w-20", "w-full", "w-11/12", "w-4/5", "w-2/3"].map((width) => (
+            <div
+              key={width}
+              className={`h-3 rounded-full bg-rule/70 ${width} ${writing ? "animate-pulse" : ""}`}
+            />
+          ))}
+        </div>
+      )}
     </section>
+  );
+}
+
+function AtWork({ writing }: { writing: Writing }) {
+  const { attempt, problems, turnedDown, reading } = writing;
+  return (
+    <>
+      <p className="flex items-center gap-2 font-medium">
+        <Spinner />
+        {reading
+          ? "A second Claude is reading it"
+          : attempt === 2
+            ? "Writing it again"
+            : "Writing"}
+      </p>
+      {turnedDown ? (
+        <ul className="mt-2 space-y-1 text-small text-ink-2">
+          {problems.map((problem) => (
+            <li key={problem} className="flex items-start gap-2">
+              <X
+                aria-hidden
+                className="mt-0.5 size-3.5 shrink-0 text-stop"
+                strokeWidth={3}
+              />
+              {problem}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-2 text-small text-ink-2">
+          It stays grey until it has passed every check.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** The draft sentence by sentence, as Claude writes it. A version that didn't pass is struck out. */
+function Pencil({ writing, person }: { writing: Writing; person: Person }) {
+  const { sentences, turnedDown } = writing;
+  return (
+    <div className="mt-6 space-y-4 text-lead text-ink-3">
+      <p>{greeting(person)}</p>
+      {paragraphsOf(breakIntoParagraphs(sentences)).map((paragraph) => (
+        <p key={paragraph[0].text}>
+          {paragraph.map(({ text }, i) => (
+            <Fragment key={text}>
+              {i > 0 && " "}
+              <span
+                className={`animate-[arrive_300ms_both] ${turnedDown ? "struck" : ""}`}
+              >
+                {text}
+              </span>
+            </Fragment>
+          ))}
+        </p>
+      ))}
+    </div>
   );
 }

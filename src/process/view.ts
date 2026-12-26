@@ -11,6 +11,7 @@ import {
   type Prospect,
   type Question,
   type RunEvent,
+  type Sentence,
   STEPS,
   type Step,
   type Stop,
@@ -64,6 +65,17 @@ export type ActivityView = {
   note: string | null;
 };
 
+/** The draft while it is being worked on. Nothing in it counts as checked yet. */
+export type Writing = {
+  attempt: number;
+  problems: string[];
+  sentences: Sentence[];
+  /** The sentences are still those of the first attempt, which didn't pass. */
+  turnedDown: boolean;
+  /** The second Claude is reading it. */
+  reading: boolean;
+};
+
 export type RunView = {
   steps: StepView[];
   /** The step that is working right now. */
@@ -74,7 +86,7 @@ export type RunView = {
   findings: FindingView[];
   caution: Caution | null;
   traps: Trap[];
-  writing: { attempt: number; problems: string[] } | null;
+  writing: Writing | null;
   drafts: Draft[];
   question: Question | null;
   answers: { step: Step; text: string }[];
@@ -214,7 +226,28 @@ function apply(view: Building, { step, at, body }: RunEvent): void {
       ];
       break;
     case "writing":
-      view.writing = { attempt: body.attempt, problems: body.problems };
+      view.writing = {
+        attempt: body.attempt,
+        problems: body.problems,
+        sentences: view.writing?.sentences ?? [],
+        turnedDown: body.problems.length > 0,
+        reading: false,
+      };
+      break;
+    case "sentence":
+      if (!view.writing) break;
+      view.writing = {
+        ...view.writing,
+        // The first sentence of a new attempt takes the place of the whole old one.
+        sentences: [
+          ...view.writing.sentences.slice(0, body.index),
+          body.sentence,
+        ],
+        turnedDown: false,
+      };
+      break;
+    case "reading":
+      if (view.writing) view.writing = { ...view.writing, reading: true };
       break;
     case "draft":
       view.writing = null;

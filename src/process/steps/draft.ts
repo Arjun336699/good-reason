@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Playbook } from "@/playbook/types";
-import { breakIntoParagraphs } from "../letter";
+import { breakIntoParagraphs, greeting } from "../letter";
 import { describeAge } from "../rules/dates";
 import type {
   Caution,
@@ -21,20 +21,20 @@ import { hasStarted, jobOf } from "./person";
  * more try. What is still wrong after that is shown to the rep, not hidden.
  */
 
+const SentenceAnswer = z.object({
+  text: z.string(),
+  source: z
+    .string()
+    .nullable()
+    .describe(
+      "The id of the finding (F…) or proof point (P…) this sentence rests on. Null only if it states no fact, such as the closing question.",
+    ),
+});
+
 export const DraftAnswer = z.object({
   subject: z.string().describe("2 to 6 words, lower case is fine"),
   sentences: z
-    .array(
-      z.object({
-        text: z.string(),
-        source: z
-          .string()
-          .nullable()
-          .describe(
-            "The id of the finding (F…) or proof point (P…) this sentence rests on. Null only if it states no fact, such as the closing question.",
-          ),
-      }),
-    )
+    .array(SentenceAnswer)
     .describe(
       "The email body, one entry per sentence. No greeting, no sign-off.",
     ),
@@ -138,11 +138,16 @@ function showDraft(draft: Pick<Draft, "subject" | "sentences">): string {
   return `Subject: ${draft.subject}\n${draft.sentences.map((s) => s.text).join(" ")}`;
 }
 
+/** Null for anything that isn't a sentence. Claude may still be writing the rest. */
+export function toSentence(raw: unknown): Sentence | null {
+  const { data } = SentenceAnswer.safeParse(raw);
+  const text = data?.text.trim();
+  return data && text ? { text, source: data.source?.trim() || null } : null;
+}
+
 export function toSentences(answer: DraftAnswer): Sentence[] {
   return breakIntoParagraphs(
-    answer.sentences
-      .map((s) => ({ text: s.text.trim(), source: s.source?.trim() || null }))
-      .filter((s) => s.text !== ""),
+    answer.sentences.map(toSentence).filter((s) => s !== null),
   );
 }
 
@@ -153,10 +158,6 @@ export function proofsUsed(
   return proofs
     .filter((p) => sentences.some((s) => s.source === p.id))
     .map(({ id, quote, url }) => ({ id, quote, url }));
-}
-
-export function greeting(person: Person): string {
-  return `Hi ${person.firstName},`;
 }
 
 export function signOff(playbook: Playbook): string {

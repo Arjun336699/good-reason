@@ -225,6 +225,10 @@ export type EventBody =
   | { kind: "trap"; trap: Trap }
   /** `byReader` is set when the second Claude turned the first attempt down, and not code. */
   | { kind: "writing"; attempt: number; problems: string[]; byReader?: boolean }
+  /** A sentence of the draft as it comes in, before anything has checked it. */
+  | { kind: "sentence"; index: number; sentence: Sentence }
+  /** Code found nothing wrong, and the second Claude has started to read. */
+  | { kind: "reading" }
   | { kind: "draft"; draft: Draft }
   | { kind: "question"; question: Question }
   | { kind: "answer"; text: string }

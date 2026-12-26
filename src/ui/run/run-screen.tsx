@@ -52,9 +52,14 @@ export function RunScreen({
   const draft = view.drafts.at(version === null ? -1 : version - 1);
   const notes = footnotes(draft);
 
-  // On a phone, whatever waits for an answer comes before the evidence.
-  const decided = Boolean(
-    draft || view.question || view.stop || view.noDraft || view.failure,
+  // On a phone, the draft and whatever waits for an answer come before the evidence.
+  const outcomeFirst = Boolean(
+    draft ||
+      view.writing ||
+      view.question ||
+      view.stop ||
+      view.noDraft ||
+      view.failure,
   );
   const mayChoose =
     canAct(run) &&
@@ -79,7 +84,7 @@ export function RunScreen({
         {(hasEvidence(view) || !view.stop) && (
           <section
             aria-label="What it found"
-            className={decided ? "max-md:order-2" : ""}
+            className={outcomeFirst ? "max-md:order-2" : ""}
           >
             <Evidence
               view={view}
@@ -93,7 +98,12 @@ export function RunScreen({
             />
           </section>
         )}
-        <section aria-label="What comes out" aria-live="polite">
+        <section
+          aria-label="What comes out"
+          aria-live="polite"
+          // Read out the finished draft, not every sentence on the way there.
+          aria-busy={view.writing !== null}
+        >
           {view.failure ? (
             <FailureCard run={run} message={view.failure} />
           ) : view.question ? (

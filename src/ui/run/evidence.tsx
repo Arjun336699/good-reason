@@ -38,6 +38,11 @@ export function Evidence({ view, notes, lit, onUse }: Props) {
 
   return (
     <div className="space-y-5">
+      {!hasEvidence(view) && (
+        <p className="text-small text-ink-2">
+          Every search and every page will be listed here.
+        </p>
+      )}
       {activity.length > 0 && (
         <Trail
           activity={activity}
