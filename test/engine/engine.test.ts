@@ -123,7 +123,7 @@ describe("the happy path", () => {
       "cold_read",
     ]);
     // 10 calls of 9,000 tokens in and 700 out, plus 4 searches.
-    const call = (9000 * 1.5 + 700 * 7.5) / 1_000_000;
+    const call = (9000 * 0.25 + 700 * 1.5) / 1_000_000;
     expect(run.costUsd).toBeCloseTo(10 * call + 4 * 0.014, 5);
     const byStep = costsOf(await eventsAfter(id, 0));
     expect(byStep.map(([step]) => step)).toEqual([

@@ -58,7 +58,7 @@ export class GeminiProblem extends Error {
 /** Gemini can't or won't answer this one question. The next one may work. */
 export class Unanswered extends GeminiProblem {}
 
-export const model = () => process.env.GEMINI_MODEL || "gemini-4-hydrogen";
+export const model = () => process.env.GEMINI_MODEL || "gemini-3.1-flash-lite";
 export const hasKey = () => Boolean(process.env.GEMINI_API_KEY);
 
 const TOOLS = {

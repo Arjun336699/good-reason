@@ -19,9 +19,13 @@ describe("when Gemini has a bad day", () => {
     expect(run.status).toBe("ready");
     expect(view.person?.since).toBe("2023-04");
     // Both parts are paid for.
-    expect(costsOf(await eventsAfter(run.id, 0))[0][1]).toBeGreaterThan(
-      3 * 0.018,
+    const usual = await start(dana);
+    const [[, inTwoParts], [, inOne]] = await Promise.all(
+      [run.id, usual.id].map(
+        async (id) => costsOf(await eventsAfter(id, 0))[0],
+      ),
     );
+    expect(inTwoParts).toBeGreaterThan(inOne);
   });
 
   it("goes by the last version of an answer, not by an earlier one", async () => {
