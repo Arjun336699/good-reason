@@ -51,6 +51,8 @@ ANTHROPIC_BASE_URL=http://localhost:4010 ANTHROPIC_API_KEY=test npm run dev
 
 On Vercel: import the repository, add a Neon database under Storage, add the key under Environment Variables, and redeploy.
 
+After that, every change comes as a pull request. GitHub runs the tests on it, and merging it puts it live.
+
 ## What it assumes
 
 - **The seller is Zamp and the buyers run finance or operations.** What we sell, the problems we solve, our proof points and our tone live on the Playbook page. Another team would change that page, not the code.
@@ -96,7 +98,9 @@ npm run build && npm run test:e2e # clicks through the built app, on a desktop a
 npm run lint
 ```
 
-They need no key and cost nothing. They also say nothing about how well Claude searches and writes. For that there is a check on a live site:
+They need no key and cost nothing. GitHub runs all three on every pull request, on the version of Node.js that Vercel gives new projects (`.github/workflows/tests.yml`).
+
+The tests say nothing about how well Claude searches and writes. For that there is a check on a live site:
 
 ```bash
 node scripts/live-check.ts https://your-site.vercel.app
