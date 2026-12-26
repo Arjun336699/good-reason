@@ -7,7 +7,6 @@ import { describeAge } from "@/process/rules/dates";
 import type { Draft } from "@/process/types";
 import { ago } from "../format";
 import { Button, buttonClass, inputClass, Problem, Spinner } from "../kit";
-import { canAct } from "./outcome";
 import type { FollowedRun } from "./use-run";
 
 type Props = { run: FollowedRun; draft: Draft };
@@ -43,15 +42,6 @@ export function Review({ run, draft, onEdit, readWithCare }: ReviewProps) {
       </Foot>
     );
   }
-  if (!run.mine) {
-    return (
-      <Foot>
-        <p className="text-ink-2">
-          You can look at this run. Only the person who started it can decide.
-        </p>
-      </Foot>
-    );
-  }
   return (
     <Decide
       run={run}
@@ -71,7 +61,7 @@ const REASONS = ["Not worth writing about", "Wrong person", "Wrong moment"];
 
 function Decide({ run, draft, onEdit, readWithCare }: ReviewProps) {
   const [open, setOpen] = useState<"change" | "skip" | null>(null);
-  const allowed = canAct(run) && run.busy === null;
+  const allowed = run.caughtUp && run.busy === null;
 
   return (
     // Always in reach, however long the letter and its checks are.
@@ -248,43 +238,39 @@ function Approved({ run, draft, at }: Props & { at: string | null }) {
       <p className="text-ink-2">
         Nothing has been sent. That last step is yours.
       </p>
-      {run.mine && (
-        <>
-          <label htmlFor={id} className="mt-4 block text-small font-medium">
-            Their email address
-          </label>
-          <input
-            id={id}
-            type="email"
-            className={`${inputClass} mt-1.5`}
-            placeholder="The app doesn't guess addresses"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-          <div className="mt-3 flex flex-wrap gap-2">
-            <a href={mail} className={buttonClass({ look: "main" })}>
-              <Mail aria-hidden className="size-4" />
-              Open in your mail app
-            </a>
-            <Button
-              onClick={async () => {
-                await navigator.clipboard.writeText(
-                  `Subject: ${draft.subject}\n\n${text}`,
-                );
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2000);
-              }}
-            >
-              {copied ? (
-                <CopyCheck aria-hidden className="size-4" />
-              ) : (
-                <Copy aria-hidden className="size-4" />
-              )}
-              {copied ? "Copied" : "Copy the email"}
-            </Button>
-          </div>
-        </>
-      )}
+      <label htmlFor={id} className="mt-4 block text-small font-medium">
+        Their email address
+      </label>
+      <input
+        id={id}
+        type="email"
+        className={`${inputClass} mt-1.5`}
+        placeholder="The app doesn't guess addresses"
+        value={email}
+        onChange={(event) => setEmail(event.target.value)}
+      />
+      <div className="mt-3 flex flex-wrap gap-2">
+        <a href={mail} className={buttonClass({ look: "main" })}>
+          <Mail aria-hidden className="size-4" />
+          Open in your mail app
+        </a>
+        <Button
+          onClick={async () => {
+            await navigator.clipboard.writeText(
+              `Subject: ${draft.subject}\n\n${text}`,
+            );
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+          }}
+        >
+          {copied ? (
+            <CopyCheck aria-hidden className="size-4" />
+          ) : (
+            <Copy aria-hidden className="size-4" />
+          )}
+          {copied ? "Copied" : "Copy the email"}
+        </Button>
+      </div>
     </Foot>
   );
 }

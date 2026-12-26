@@ -43,9 +43,8 @@ export type Prospect = {
 
 export type Source = {
   url: string;
-  title: string | null;
   quote: string | null;
-  /** True only when code found the quote on a page that was opened in this run. */
+  /** True only when code found the quote in a second reading of the page. */
   checked: boolean;
 };
 
@@ -80,10 +79,10 @@ export type Proof = {
   ok: boolean;
   /** Why the finding was dropped, in plain words. */
   problem: string | null;
-  /** The quote couldn't be checked, but a search did show the page, with this headline. */
-  headline?: string;
+  /** Nobody could confirm the words. Bad news still calls for care then, without any proof. */
+  unconfirmed?: true;
   /** Where the date was confirmed. "none" means nobody could confirm it. */
-  dateFrom: "page" | "search" | "rep" | "none";
+  dateFrom: "page" | "rep" | "none";
 };
 
 export type Link = "names_it" | "makes_it_likely" | "none";
@@ -210,14 +209,10 @@ export type EventBody =
     }
   | { kind: "prospect"; prospect: Prospect; why: string | null }
   | { kind: "search"; query: string }
-  | { kind: "searched"; query: string; hits: number; problem: string | null }
-  | {
-      kind: "page";
-      url: string;
-      title: string | null;
-      ok: boolean;
-      problem: string | null;
-    }
+  | { kind: "searched"; query: string; problem: string | null }
+  /** Google's own links for a search. Whoever shows what it found has to show these too. */
+  | { kind: "suggestions"; html: string }
+  | { kind: "page"; url: string; problem: string | null }
   | { kind: "person"; person: Person }
   | { kind: "finding"; finding: Finding }
   | { kind: "proof"; proof: Proof }
@@ -225,11 +220,11 @@ export type EventBody =
   | { kind: "picked"; id: string }
   | { kind: "caution"; caution: Caution }
   | { kind: "trap"; trap: Trap }
-  /** `byReader` is set when the second Claude turned the first attempt down, and not code. */
+  /** `byReader` is set when the second Gemini turned the first attempt down, and not code. */
   | { kind: "writing"; attempt: number; problems: string[]; byReader?: boolean }
   /** A sentence of the draft as it comes in, before anything has checked it. */
   | { kind: "sentence"; index: number; sentence: Sentence }
-  /** Code found nothing wrong, and the second Claude has started to read. */
+  /** Code found nothing wrong, and the second Gemini has started to read. */
   | { kind: "reading" }
   | { kind: "draft"; draft: Draft }
   | { kind: "question"; question: Question }
@@ -244,7 +239,7 @@ export type EventBody =
     }
   | { kind: "failed"; message: string }
   | { kind: "retry" }
-  /** What one question to Claude came to. */
+  /** What one question to Gemini came to. */
   | { kind: "cost"; cost: Cost };
 
 export type RunEvent = {
@@ -274,5 +269,4 @@ export type RunSummary = {
   approvedAsWritten: boolean | null;
   /** Set when there was no good reason to write, and another look makes sense later. */
   lookAgainOn: string | null;
-  recordedOn: string | null;
 };

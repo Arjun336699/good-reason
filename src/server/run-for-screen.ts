@@ -14,10 +14,8 @@ import { deskId } from "./desk";
 export type RunForScreen = {
   summary: RunSummary;
   events: RunEvent[];
-  /** From the records of this desk, so nobody else gets to see it. */
+  /** From our own records. */
   email: string | null;
-  /** Anyone with the link may look. Only the desk it belongs to may decide. */
-  mine: boolean;
   /** Once this run needs nothing more: the next draft to review, strongest reason first. */
   next: RunSummary | null;
 };
@@ -31,21 +29,28 @@ async function nextDraft(run: Run): Promise<RunSummary | null> {
   return drafts.sort(byImportance)[0] ?? null;
 }
 
+/**
+ * A run opens only on the desk that started it. Google's terms say that whoever asked may
+ * see what its search found, and nobody else.
+ */
+export async function loadOwnRun(id: string): Promise<Run | null> {
+  const [desk, run] = await Promise.all([deskId(), loadRun(id)]);
+  return run?.workspaceId === desk ? run : null;
+}
+
 export async function loadRunForScreen(
   id: string,
   after: number,
 ): Promise<{ run: Run; screen: RunForScreen } | null> {
-  const [desk, run] = await Promise.all([deskId(), loadRun(id)]);
+  const run = await loadOwnRun(id);
   if (!run) return null;
-  const mine = run.workspaceId === desk;
   return {
     run,
     screen: {
       summary: toSummary(run),
       events: await eventsAfter(id, after),
-      email: mine ? run.state.email : null,
-      mine,
-      next: mine && DONE.includes(run.status) ? await nextDraft(run) : null,
+      email: run.state.email,
+      next: DONE.includes(run.status) ? await nextDraft(run) : null,
     },
   };
 }

@@ -15,7 +15,7 @@ import { origin } from "./news";
 import { jobOf } from "./person";
 
 /**
- * Step 5. Which finding is a good reason to write? Claude labels each proven finding.
+ * Step 5. Which finding is a good reason to write? Gemini labels each proven finding.
  * It never sees a score. Code turns the labels into points and picks.
  */
 
@@ -75,18 +75,18 @@ ${playbook.problems.map((p) => `- ${p.id}: ${p.name}. ${p.signs}`).join("\n")}
 
 How to judge
 - Go by the quote, not by the title. The title was written by someone who wanted it to matter.
-- A finding with a headline instead of a quote comes from a page that couldn't be checked. It can't become the reason to write. Judge it all the same, because bad news calls for care.
+- "Not confirmed" means that nobody could check those words. Such a finding can't become the reason to write. Judge it all the same, because bad news calls for care.
 - "names_it" needs the source itself to talk about the problem. A new job, a deal or good results are at most "makes_it_likely".
 - "none" is a common and useful answer.
 - "about" says whose story it is. Use "said_it" only for the person's own words.
 - Anything built on someone's bad day is off limits, also when we could help with it. That includes job cuts, lawsuits, breaches, missed results, and trouble with controls or audits.`;
 }
 
-/** Quotes that were checked, and headlines from pages that couldn't be. */
+/** Everything proven, and what nobody could confirm, because it may be bad news. */
 export function worthJudging(findings: Finding[], proofs: Proof[]): Finding[] {
   return findings.filter(({ id }) => {
     const proof = proofs.find((p) => p.id === id);
-    return proof?.ok || proof?.headline;
+    return proof?.ok || proof?.unconfirmed;
   });
 }
 
@@ -103,11 +103,11 @@ Person: ${person.name}, ${jobOf(person, today)}
 Findings
 ${findings
   .map((f) => {
-    const headline = proofs.find((p) => p.id === f.id)?.headline;
+    const proven = proofs.find((p) => p.id === f.id)?.ok;
     return `${f.id} (${origin(f)}, ${f.date ?? "no date"})
 Title: ${f.title}
 What happened: ${f.summary}
-${headline ? `Headline: "${headline}"` : `Quote: "${f.quote}"`}`;
+${proven ? "Quote" : "Not confirmed"}: "${f.quote}"`;
   })
   .join("\n\n")}`;
 }
@@ -132,7 +132,7 @@ export function judge(
       );
       const offLimits = label?.off_limits ?? null;
       const why = ruledOut(points, link, offLimits);
-      // A headline counts when it's bad news, and for nothing else.
+      // Without proof, a finding counts when it's bad news, and for nothing else.
       if (!proof?.ok && !offLimits) return [];
       return [
         {
@@ -142,7 +142,7 @@ export function judge(
           why: label?.why ?? "",
           offLimits,
           points,
-          ruledOut: proof?.ok ? why : `${why}. Seen only as a headline`,
+          ruledOut: proof?.ok ? why : `${why}. Nobody could confirm it`,
         },
       ];
     })

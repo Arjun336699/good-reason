@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { nameKey, personIsOnPage } from "@/process/rules/names";
-import { findPage, quoteIsOnPage } from "@/process/rules/text";
+import { openingOf, pageKey, quoteIsOnPage } from "@/process/rules/text";
 
 const QUOTE =
   "We still key in about nine thousand invoices a month, and that's by hand";
@@ -55,29 +55,26 @@ describe("a quote doesn't count", () => {
   });
 });
 
-describe("the page behind an address", () => {
-  const page = (url: string, askedFor = url) => ({ url, askedFor });
-  const pages = [
-    page("https://www.paper.example/2026/close/?utm_source=x"),
-    page("https://paper.example/item?id=5"),
-    page("https://paper.example/item?id=6"),
-    page("https://news.example/new", "https://news.example/old"),
-  ];
+it.each([
+  ["We still key in about nine thousand invoices a month", "We still key in"],
+  ["“Every plant pays differently,” she said", "Every plant pays"],
+  ["Sales rose … by 14% in the third quarter", "Sales rose"],
+  ["… by the end of the year", "by the end"],
+])("a second reading gets only the first words of %s", (quote, opening) => {
+  expect(openingOf(quote)).toBe(opening);
+});
 
-  it.each([
-    ["however it is written", "http://paper.example/2026/close", 0],
-    ["with its own number", "https://paper.example/item?id=6", 2],
-    ["when the end was left out", "https://paper.example/item", 1],
-    ["when it has moved", "https://news.example/old", 3],
-    [
-      "not when the number is another one",
-      "https://paper.example/item?id=7",
-      -1,
-    ],
-    ["not when it wasn't opened", "https://paper.example/2026", -1],
-  ])("is found %s", (_, url, index) => {
-    expect(findPage(pages, url)).toBe(pages[index]);
-  });
+it.each([
+  [
+    "however it is written",
+    "http://www.paper.example/2026/close/?utm_source=x",
+  ],
+  ["whatever comes after the #", "https://paper.example/2026/close#comments"],
+])("knows the same page %s", (_, url) => {
+  expect(pageKey(url)).toBe(pageKey("https://paper.example/2026/close"));
+  expect(pageKey(url)).not.toBe(
+    pageKey("https://paper.example/2026/close?p=2"),
+  );
 });
 
 it("knows a person by any of the names on the page", () => {

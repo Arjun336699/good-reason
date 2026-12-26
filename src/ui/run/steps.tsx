@@ -21,7 +21,7 @@ export function Steps({ steps, live }: { steps: StepView[]; live: boolean }) {
         ))}
       </ol>
       <p className="mt-2 max-w-[15rem] border-t border-rule pt-4 text-small text-ink-3">
-        Claude reads, labels and writes. Plain code checks the quotes, adds up
+        Gemini reads, labels and writes. Plain code checks the quotes, adds up
         the points and picks the reason.
       </p>
     </div>

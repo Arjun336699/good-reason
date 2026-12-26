@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { hasKey } from "@/process/claude";
+import { hasKey } from "@/process/gemini";
 import { MOST_AT_ONCE, RUNS_A_DAY } from "@/process/limits";
 import { readBody, refuse } from "@/server/answers";
 import { deskId } from "@/server/desk";
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
   const { prospects } = input.body;
 
   if (!hasKey()) {
-    return refuse(503, "New runs need a Claude key, and none is set yet.");
+    return refuse(503, "New runs need a Gemini key, and none is set yet.");
   }
   if (await budgetIsSpent()) {
     return refuse(

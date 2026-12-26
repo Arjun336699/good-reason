@@ -1,79 +1,20 @@
-import { randomUUID } from "node:crypto";
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
-import { act } from "@/process/actions";
+import { describe, expect, it } from "vitest";
 import { workOnDesk } from "@/process/engine";
 import { costsOf, historyOf } from "@/process/history";
-import type { Prospect, Sentence } from "@/process/types";
+import type { Sentence } from "@/process/types";
 import { buildView } from "@/process/view";
-import { db } from "@/store/db";
-import { addRecording, toRecording } from "@/store/recordings";
 import {
   createRun,
   eventsAfter,
-  HEARTBEAT_MS,
   listRuns,
   loadRun,
-  runsToday,
   toSummary,
 } from "@/store/runs";
-import { addContact, listContacts, openWorkspace } from "@/store/workspace";
-import { requests, resetFake, startFake } from "../fake-claude/server";
+import { addContact, listContacts } from "@/store/workspace";
+import { goWrong, requests } from "../fake-gemini/server";
+import { decide, desk, prospect, start, withDesk } from "./setup";
 
-let stop: () => Promise<void>;
-let desk: string;
-
-beforeAll(async () => {
-  const fake = await startFake();
-  process.env.ANTHROPIC_BASE_URL = fake.url;
-  stop = fake.stop;
-});
-afterAll(() => stop());
-beforeEach(async () => {
-  resetFake();
-  desk = randomUUID();
-  await openWorkspace(desk);
-});
-
-const prospect = (
-  name: string,
-  company = "",
-  role = "",
-  note = "",
-): Prospect => ({
-  name,
-  company,
-  role,
-  note,
-});
-
-async function start(who: Prospect) {
-  const id = await createRun(desk, who);
-  return go(id);
-}
-
-/** Lets the engine work, then reads the run the way the screen does. */
-async function go(id: string) {
-  await workOnDesk(desk);
-  const run = await loadRun(id);
-  if (!run) throw new Error("The run is gone");
-  return { id, run, view: buildView(await eventsAfter(id, 0)) };
-}
-
-async function decide(id: string, action: Parameters<typeof act>[1]) {
-  const run = await loadRun(id);
-  if (!run) throw new Error("The run is gone");
-  await act(run, action);
-  return go(id);
-}
+withDesk();
 
 describe("the happy path", () => {
   it("goes from a name to a draft that rests on what she said herself", async () => {
@@ -106,7 +47,17 @@ describe("the happy path", () => {
       ["F3", "ruled_out"],
       ["F4", "dropped"],
     ]);
-    expect(others.at(-1)?.proof?.problem).toBe("The quote isn't on the page");
+    expect(others.at(-1)?.proof?.problem).toBe(
+      "These words aren't on the page",
+    );
+  });
+
+  it("shows Google's own links for every search it lists", async () => {
+    const { view } = await start(prospect("Dana Whitlock", "Corvane Foods"));
+    const links = view.suggestions.map(({ html }) => html).join();
+    const searches = view.activity.filter((a) => a.kind === "search");
+    expect(new Set(searches.map((a) => a.step)).size).toBe(2);
+    for (const { text } of searches) expect(links).toContain(`>${text}</a>`);
   });
 
   it("rewrites a draft that breaks a rule, and says why", async () => {
@@ -158,20 +109,27 @@ describe("the happy path", () => {
 
   it("counts the cost of every call", async () => {
     const { id, run } = await start(prospect("Dana Whitlock", "Corvane Foods"));
-    // 6 calls of 9,000 tokens in and 700 out, plus 4 searches.
+    // The page about her job and the three pages with quotes are each read twice.
     expect(requests.map((r) => r.step)).toEqual([
       "person",
+      "copy",
       "news",
+      "copy",
+      "copy",
+      "copy",
       "reason",
       "draft",
       "draft",
       "cold_read",
     ]);
-    expect(run.costUsd).toBeCloseTo(6 * (0.036 + 0.014) + 4 * 0.01, 5);
+    // 10 calls of 9,000 tokens in and 700 out, plus 4 searches.
+    const call = (9000 * 1.5 + 700 * 7.5) / 1_000_000;
+    expect(run.costUsd).toBeCloseTo(10 * call + 4 * 0.014, 5);
     const byStep = costsOf(await eventsAfter(id, 0));
     expect(byStep.map(([step]) => step)).toEqual([
       "person",
       "news",
+      "proof",
       "reason",
       "draft",
     ]);
@@ -206,7 +164,7 @@ describe("edge case: they changed jobs", () => {
       "drop",
     ]);
     expect(view.question?.source?.checked).toBe(true);
-    expect(requests.map((r) => r.step)).toEqual(["person"]);
+    expect(requests.map((r) => r.step)).toEqual(["person", "copy"]);
   });
 
   it("follows him to the new job", async () => {
@@ -288,28 +246,26 @@ describe("edge case: the loudest news is bad news", () => {
     expect(prompt).not.toContain("Background you may lean on");
   });
 
-  it("warns the rep even when only the headline could be read", async () => {
+  it("warns the rep even when nobody could confirm it", async () => {
+    goWrong("news", "first_page_is_closed");
     const { run, view } = await start(
-      prospect("Priyanka Raman", "Northgate Retail", "COO", "Shut out"),
+      prospect("Priyanka Raman", "Northgate Retail", "COO"),
     );
     expect(run.status).toBe("ready");
     expect(view.caution?.news.map((n) => n.findingId)).toEqual(["F1"]);
     const cuts = view.findings.find((f) => f.finding.id === "F1");
     expect(cuts).toMatchObject({
       state: "ruled_out",
-      proof: {
-        ok: false,
-        headline: "Northgate Retail to cut 1,200 jobs",
-      },
+      proof: { ok: false, unconfirmed: true },
       judgement: {
-        ruledOut: "Never a reason to write: job cuts. Seen only as a headline",
+        ruledOut: "Never a reason to write: job cuts. Nobody could confirm it",
       },
     });
     const prompts = Object.fromEntries(
       requests.map(({ step, prompt }) => [step, prompt]),
     );
     expect(prompts.reason).toContain(
-      'Headline: "Northgate Retail to cut 1,200 jobs"',
+      'Not confirmed: "Northgate Retail will cut 1,200 jobs',
     );
     expect(prompts.draft).toContain("headcount");
   });
@@ -415,7 +371,7 @@ describe("the guards", () => {
     });
     expect(run.status).toBe("stopped");
     expect(view.stop?.title).toBe("Priya wrote to Dana Whitlock today");
-    expect(requests.map((r) => r.step)).toEqual(["person"]);
+    expect(requests.map((r) => r.step)).toEqual(["person", "copy"]);
   });
 
   it("shows text that was written for AI tools, and ignores it", async () => {
@@ -514,147 +470,15 @@ describe("the review", () => {
       finding: { id: "F5", publisher: "Pasted by you" },
       proof: { ok: true, dateFrom: "rep" },
     });
-    // What was found on the web before is still there.
+    // What was found on the web before is still there, and so is where it looked.
     expect(view.findings).toHaveLength(5);
+    expect(view.activity.some((a) => a.step === "news")).toBe(true);
   });
 
   it("refuses a decision that comes too late", async () => {
     const { id } = await start(prospect("Dana Whitlock", "Corvane Foods"));
     await decide(id, { do: "skip", reason: "Wrong time" });
     await expect(decide(id, { do: "approve" })).rejects.toThrow("moved on");
-  });
-});
-
-describe("when Claude has a bad day", () => {
-  it("picks up a search that Claude paused", async () => {
-    const { run, view } = await start(
-      prospect("Paused Dana Whitlock", "Corvane Foods"),
-    );
-    expect(run.status).toBe("ready");
-    const resumed = requests[1].body.messages;
-    expect(resumed).toHaveLength(2);
-    expect(resumed[1].role).toBe("assistant");
-    expect(view.activity[0]).toMatchObject({ kind: "search", ok: true });
-  });
-
-  it("goes by the last version of an answer, not by an earlier one", async () => {
-    const usual = await start(prospect("Dana Whitlock", "Corvane Foods"));
-    const hasty = await start(
-      prospect("Dana Whitlock", "Corvane Foods", "", "Hasty"),
-    );
-    expect(hasty.view.findings).toEqual(usual.view.findings);
-  });
-
-  it("knows a page again after a redirect", async () => {
-    const usual = await start(prospect("Dana Whitlock", "Corvane Foods"));
-    const moved = await start(
-      prospect("Dana Whitlock", "Corvane Foods", "", "Redirected"),
-    );
-    expect(moved.run.state.proofs).toEqual(usual.run.state.proofs);
-  });
-
-  it("says when a search was one too many", async () => {
-    const { run, view } = await start(
-      prospect("Curious Dana Whitlock", "Corvane Foods"),
-    );
-    expect(run.status).toBe("ready");
-    expect(view.activity).toContainEqual(
-      expect.objectContaining({
-        kind: "search",
-        ok: false,
-        note: "Reached the limit for this step",
-      }),
-    );
-  });
-
-  it("asks again when an answer doesn't fit", async () => {
-    const { run } = await start(
-      prospect("Garbled Dana Whitlock", "Corvane Foods"),
-    );
-    expect(run.status).toBe("ready");
-  });
-
-  it("tries again after a dropped connection", async () => {
-    const { run, view } = await start(
-      prospect("Dropped Dana Whitlock", "Corvane Foods"),
-    );
-    expect(run.status).toBe("ready");
-    // The searches of the first try are not shown twice.
-    expect(
-      view.activity.filter((a) => a.step === "person" && a.kind === "search"),
-    ).toHaveLength(1);
-  });
-
-  it("tries again when Claude gets too busy halfway through an answer", async () => {
-    const { run } = await start(
-      prospect("Flooded Dana Whitlock", "Corvane Foods"),
-    );
-    expect(run.status).toBe("ready");
-  });
-
-  it.each([
-    ["Refused", "Claude declined to research this prospect."],
-    ["Penniless", "The Claude account is out of credit."],
-    [
-      "Searchless",
-      "Web search is switched off in the Claude Console, under Capabilities.",
-    ],
-  ])("says so in plain words, and can be tried again: %s", async (word, words) => {
-    const { id, run, view } = await start(
-      prospect(`${word} Dana Whitlock`, "Corvane Foods"),
-    );
-    expect(run.status).toBe("failed");
-    expect(view.failure).toBe(words);
-    const again = await decide(id, { do: "try_again" });
-    expect(again.run.status).toBe("ready");
-    expect(again.view.failure).toBeNull();
-  });
-});
-
-describe("the daily budget", () => {
-  const spent = async () => {
-    const database = await db();
-    const [{ usd }] = await database.query<{ usd: number }>(
-      "select coalesce(sum(usd), 0) as usd from spend",
-    );
-    return Number(usd);
-  };
-
-  afterEach(() => {
-    process.env.DAILY_BUDGET_USD = "1000";
-  });
-
-  it("holds money back while a run works, and only keeps what it cost", async () => {
-    const before = await spent();
-    const { run } = await start(prospect("Dana Whitlock", "Corvane Foods"));
-    expect((await spent()) - before).toBeCloseTo(run.costUsd, 5);
-  });
-
-  it("counts what it held when a run is stopped in the middle of an answer", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval"] });
-    const before = await spent();
-    const id = await createRun(desk, prospect("Endless Dana Whitlock"));
-    const work = workOnDesk(desk);
-    await vi.waitFor(() => expect(requests).toHaveLength(1));
-    const run = await loadRun(id);
-    if (run) await act(run, { do: "stop" });
-    await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
-    await work;
-    vi.useRealTimers();
-
-    expect((await loadRun(id))?.status).toBe("stopped");
-    expect(buildView(await eventsAfter(id, 0)).failure).toBeNull();
-    expect((await spent()) - before).toBeCloseTo(0.5, 5);
-  });
-
-  it("starts nothing when there is no room left for a whole run", async () => {
-    process.env.DAILY_BUDGET_USD = String((await spent()) + 0.4);
-    const { run, view } = await start(
-      prospect("Dana Whitlock", "Corvane Foods"),
-    );
-    expect(run.status).toBe("failed");
-    expect(view.failure).toContain("Today's budget for research is used up");
-    expect(requests).toEqual([]);
   });
 });
 
@@ -670,7 +494,14 @@ describe("a list of prospects", () => {
       const run = await loadRun(id);
       stages.push(run?.state.next ?? run?.status);
     }
-    expect(stages).toEqual(["person", "news", "reason", "draft", "ready"]);
+    expect(stages).toEqual([
+      "person",
+      "news",
+      "proof",
+      "reason",
+      "draft",
+      "ready",
+    ]);
     // Nothing that was done is done again.
     for (const step of ["person", "news", "reason"]) {
       expect(requests.filter((r) => r.step === step)).toHaveLength(1);
@@ -724,23 +555,23 @@ it("keeps a record of who did what", async () => {
   expect(record.map(({ who, what }) => `${who}: ${what}`)).toEqual([
     "You: Asked for Owen Baptiste, Fernhill Energy",
     "Code: Checked our records. Not on the do-not-write list, and nobody here is in touch",
-    "Claude: Searched for “Owen Baptiste Fernhill Energy”, 1 result",
-    "Claude: Read “Owen Baptiste”",
-    "Claude: Found Owen Baptiste, Head of Finance, Fernhill Energy",
-    "Claude: Searched for “Owen Baptiste month-end close”, 1 result",
-    "Claude: Read “Owen Baptiste”",
-    "Claude: Found “His month-end close takes eleven days”",
-    "Claude: Finished looking. 1 finding from 1 page",
-    "Code: Found the quote for “His month-end close takes eleven days”, word for word",
-    "Code: Ignored a line for AI tools on owenbaptiste.example",
+    "Gemini: Searched for “Owen Baptiste Fernhill Energy”",
+    "Gemini: Read a page",
+    "Gemini: Found Owen Baptiste, Head of Finance, Fernhill Energy",
+    "Gemini: Searched for “Owen Baptiste month-end close”",
+    "Gemini: Read a page",
+    "Gemini: Found “His month-end close takes eleven days”",
+    "Gemini: Left out a line for AI tools",
+    "Gemini: Finished looking. 1 finding",
+    "Code: Found the quote for “His month-end close takes eleven days” again, word for word",
     "Code: Gave “His month-end close takes eleven days” 10 of 10 points",
     "Code: Picked “His month-end close takes eleven days” as the reason to write",
-    "Claude: Started on a draft",
-    "Claude: Finished version 1, “eleven days to close”",
+    "Gemini: Started on a draft",
+    "Gemini: Finished version 1, “eleven days to close”",
     "Code: Passed every check",
     "You: Asked for a change: “Shorter”",
-    "Claude: Started on a draft",
-    "Claude: Finished version 2, “eleven days to close”",
+    "Gemini: Started on a draft",
+    "Gemini: Finished version 2, “eleven days to close”",
     "Code: Passed every check",
     "You: Approved it",
   ]);
@@ -754,25 +585,4 @@ it("keeps text that holds characters Postgres refuses", async () => {
   const run = await loadRun(id);
   expect(run?.prospect.name).toBe("Dana Whitlock");
   expect(run?.prospect.note).toBe("Cut in half: \ufffd");
-});
-
-it("puts a recorded run on another desk, where it works like any other", async () => {
-  const { run, view } = await start(prospect("Dana Whitlock", "Corvane Foods"));
-  // It travels as a file.
-  const recording = JSON.parse(JSON.stringify(await toRecording(run)));
-
-  desk = randomUUID();
-  await openWorkspace(desk);
-  const id = await addRecording(desk, recording);
-  const [row] = await listRuns(desk);
-  expect(row).toEqual({
-    ...toSummary(run),
-    id,
-    recordedOn: run.createdAt.toISOString().slice(0, 10),
-  });
-  expect(buildView(await eventsAfter(id, 0))).toEqual(view);
-  expect(await runsToday(desk)).toBe(0);
-
-  const { run: approved } = await decide(id, { do: "approve" });
-  expect(approved.status).toBe("approved");
 });

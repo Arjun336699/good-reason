@@ -1,10 +1,8 @@
 import "server-only";
 import { DEFAULT_PLAYBOOK, defaultContacts } from "@/playbook/default";
-import { RECORDINGS } from "@/playbook/recorded";
 import type { Contact, Playbook } from "@/playbook/types";
 import { db, toJson } from "./db";
 import { newId } from "./ids";
-import { addRecording } from "./recordings";
 
 /**
  * Every visitor gets a desk of their own: their playbook, their records, their runs. It
@@ -20,7 +18,6 @@ export async function openWorkspace(id: string): Promise<void> {
   if (made.length === 0) return;
   for (const contact of defaultContacts(new Date()))
     await addContact(id, contact);
-  await Promise.all(RECORDINGS.map((run) => addRecording(id, run)));
 }
 
 export async function getPlaybook(workspaceId: string): Promise<Playbook> {

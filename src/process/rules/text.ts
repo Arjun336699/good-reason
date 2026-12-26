@@ -58,6 +58,20 @@ export function wordsOnly(text: string): string {
     .trim();
 }
 
+/** Where a quote skips words. */
+const GAP = /\s*(?:\[?\.{3}\]?|\[?…\]?)\s*/;
+
+/** Its first words: enough to find the place on a page, too few to tell what comes next. */
+export function openingOf(quote: string): string {
+  const most = Math.min(4, Math.ceil(countWords(quote) / 2));
+  const start = quote.split(GAP).find((part) => countWords(part) > 0) ?? "";
+  return start
+    .replace(/^[\s"“”'‘’]+/, "")
+    .split(/\s+/)
+    .slice(0, most)
+    .join(" ");
+}
+
 const MIN_QUOTE_WORDS = 4;
 /** In letters. "…" may skip a sentence or two, but not tie together two ends of a page. */
 const MOST_SKIPPED = 300;
@@ -66,10 +80,7 @@ const MOST_SKIPPED = 300;
 export function quoteIsOnPage(quote: string, page: string): boolean {
   const words = ` ${wordsOnly(page)} `;
   // A quote may skip words with "…". Each part must then be on the page, close together.
-  const [first, ...rest] = quote
-    .split(/\s*(?:\[?\.{3}\]?|\[?…\]?)\s*/)
-    .map(wordsOnly)
-    .filter(Boolean);
+  const [first, ...rest] = quote.split(GAP).map(wordsOnly).filter(Boolean);
   if (!first) return false;
   if ([first, ...rest].join(" ").split(" ").length < MIN_QUOTE_WORDS) {
     return false;
@@ -143,28 +154,6 @@ export function hostOf(url: string): string {
   } catch {
     return url;
   }
-}
-
-/**
- * The opened page behind an address in Claude's answer. A redirect may have changed the
- * address, or Claude left out the "?id=5" at its end. Being generous here is safe, because
- * the quote still has to be on the page.
- */
-export function findPage<P extends { url: string; askedFor: string }>(
-  pages: P[],
-  url: string,
-): P | undefined {
-  const key = pageKey(url);
-  const [path] = key.split("?");
-  const keys = (page: P) => [page.url, page.askedFor].map(pageKey);
-  return (
-    pages.find((page) => keys(page).includes(key)) ??
-    pages.find((page) =>
-      keys(page).some(
-        (k) => k === path || (key === path && k.startsWith(`${path}?`)),
-      ),
-    )
-  );
 }
 
 /** Same page, whatever the protocol, "www." or trailing slash. */

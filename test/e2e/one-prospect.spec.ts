@@ -9,6 +9,8 @@ test("a name becomes a draft, and the rep has the last word", async ({
   await expect(heading(page, "Dana Whitlock")).toBeVisible();
   await expect(button(page, "Approve")).toBeEnabled();
   await expect(page.getByText("nine thousand invoices").first()).toBeVisible();
+  const google = page.getByRole("region", { name: "More on Google" });
+  await expect(google.locator("iframe").first()).toBeVisible();
   await expectNoSidewaysScroll(page);
 
   await button(page, "Approve").click();

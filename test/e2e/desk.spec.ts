@@ -155,13 +155,16 @@ test("what you type before the page is awake is kept", async ({ page }) => {
   await expect(page.getByLabel("Company")).toHaveValue("Corvane Foods");
 });
 
-test("others may look at a run, but not decide", async ({ page, browser }) => {
+test("a run opens only for the one who started it", async ({
+  page,
+  browser,
+}) => {
   await start(page, "Dana Whitlock", "Corvane Foods");
   await expect(button(page, "Approve")).toBeEnabled();
   const other = await (await browser.newContext()).newPage();
   await other.goto(page.url());
-  await expect(heading(other, "Dana Whitlock")).toBeVisible();
-  await expect(button(other, "Approve")).toHaveCount(0);
+  await expect(heading(other, "There is nothing here")).toBeVisible();
+  await expect(other.getByText("Dana Whitlock")).toHaveCount(0);
 });
 
 test("a wrong link says so", async ({ page }) => {

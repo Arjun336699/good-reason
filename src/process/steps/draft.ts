@@ -16,7 +16,7 @@ import { origin } from "./news";
 import { hasStarted, jobOf } from "./person";
 
 /**
- * Step 6. The draft. One Claude call writes it, code checks it, and a second call reads
+ * Step 6. The draft. One Gemini call writes it, code checks it, and a second call reads
  * it cold, as the person who would get it. If either finds a problem, the writer gets one
  * more try. What is still wrong after that is shown to the rep, not hidden.
  */
@@ -138,7 +138,7 @@ function showDraft(draft: Pick<Draft, "subject" | "sentences">): string {
   return `Subject: ${draft.subject}\n${draft.sentences.map((s) => s.text).join(" ")}`;
 }
 
-/** Null for anything that isn't a sentence. Claude may still be writing the rest. */
+/** Null for anything that isn't a sentence. Gemini may still be writing the rest. */
 export function toSentence(raw: unknown): Sentence | null {
   const { data } = SentenceAnswer.safeParse(raw);
   const text = data?.text.trim();

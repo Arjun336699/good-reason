@@ -62,7 +62,6 @@ create table if not exists run (
   worked_ms integer not null default 0,
   attempt integer not null default 0,
   lease_until timestamptz,
-  recorded_on text,
   created_at timestamptz not null default now(),
   finished_at timestamptz
 );

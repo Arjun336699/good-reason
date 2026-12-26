@@ -23,7 +23,7 @@ export function History({ run }: { run: FollowedRun }) {
       {/* Only drawn when open. The times are local, and the server can't know those. */}
       {open && (
         <div className="mt-3 animate-arrive rounded-sheet bg-sheet px-4 py-3 text-small shadow-sheet sm:px-6 sm:py-4">
-          <Entries entries={historyOf(run.happened)} mine={run.mine} />
+          <Entries entries={historyOf(run.happened)} />
           <Costs costs={costsOf(run.happened)} />
         </div>
       )}
@@ -44,12 +44,12 @@ function Costs({ costs }: { costs: [Step, number][] }) {
 }
 
 const LOOKS: Record<Entry["who"], string> = {
-  Claude: "font-medium",
+  Gemini: "font-medium",
   Code: "text-ink-2",
   You: "font-medium text-you",
 };
 
-function Entries({ entries, mine }: { entries: Entry[]; mine: boolean }) {
+function Entries({ entries }: { entries: Entry[] }) {
   let day = "";
   return (
     <ol>
@@ -70,9 +70,7 @@ function Entries({ entries, mine }: { entries: Entry[]; mine: boolean }) {
               <time dateTime={at} className="text-ink-3">
                 {new Date(at).toLocaleTimeString("en-GB")}
               </time>
-              <span className={LOOKS[who]}>
-                {who === "You" && !mine ? "The rep" : who}
-              </span>
+              <span className={LOOKS[who]}>{who}</span>
               <span className="min-w-0 break-words">
                 {what}
                 {url && (

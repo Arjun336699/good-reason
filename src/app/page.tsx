@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { hasKey } from "@/process/claude";
+import { hasKey } from "@/process/gemini";
 import { deskId } from "@/server/desk";
 import { listRuns } from "@/store/runs";
 import { Desk } from "@/ui/desk/desk";
