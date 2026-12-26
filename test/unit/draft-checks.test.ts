@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { DEFAULT_PLAYBOOK } from "@/playbook/default";
 import { checkDraft } from "@/process/rules/draft-checks";
-import type { Finding, Person } from "@/process/types";
+import type { Draft, Finding, Person } from "@/process/types";
 
 const finding: Finding = {
   id: "F1",
@@ -23,8 +23,12 @@ const person: Person = {
   source: null,
 };
 
-/** The claims check for a draft that opens like this. Null when it passes. */
-function claims(opening: string, requests: string[] = []) {
+/** What a check says to a draft that opens like this. Null when it passes. */
+function check(
+  id: Draft["checks"][number]["id"],
+  opening: string,
+  { requests = [] as string[], ownWords = ["F1"] } = {},
+) {
   const sentences = [
     { text: opening, source: "F1" },
     { text: "Which day would you drop first?", source: null },
@@ -34,14 +38,18 @@ function claims(opening: string, requests: string[] = []) {
     {
       reasonId: "F1",
       findings: [finding],
+      ownWords,
       playbook: DEFAULT_PLAYBOOK,
       person,
       caution: null,
       requests,
     },
   );
-  return checks.find((check) => check.id === "claims")?.detail;
+  return checks.find((check) => check.id === id)?.detail;
 }
+const claims = (
+  ...given: Parameters<typeof check> extends [string, ...infer R] ? R : never
+) => check("claims", ...given);
 
 it("lets a draft say what the quote says", () => {
   expect(
@@ -58,5 +66,19 @@ it("goes by the quote, not by Gemini's own summary of the page", () => {
 it("lets in what only the rep can know, once they have asked for it", () => {
   const opening = "We met in Chicago, where you said the close takes 11 days.";
   expect(claims(opening)).toBe("“Chicago” isn't in any source.");
-  expect(claims(opening, ["Mention that we met in Chicago"])).toBeNull();
+  const requests = ["Mention that we met in Chicago"];
+  expect(claims(opening, { requests })).toBeNull();
+});
+
+it("never puts words in their mouth", () => {
+  const opening = "You told Finance Weekly that the close takes eleven days.";
+  expect(claims(opening, { ownWords: [] })).toContain("“You told” isn't true.");
+  const plain = "Your close takes eleven days at Macy's.";
+  expect(claims(plain, { ownWords: [] })).toBeNull();
+});
+
+it("writes to them, not about them", () => {
+  const byName = "The close takes Baptiste's team eleven days.";
+  expect(check("opening", byName)).toContain("Write to them as “you”");
+  expect(check("opening", "Your close takes eleven days.")).toBeNull();
 });

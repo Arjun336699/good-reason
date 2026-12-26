@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_PLAYBOOK } from "@/playbook/default";
 import { badNewsIn } from "@/process/rules/sensitive";
 import { judge, type ReasonAnswer, reasonAnswer } from "@/process/steps/reason";
-import type { Finding, Proof } from "@/process/types";
+import type { About, Finding, Person, Proof } from "@/process/types";
 
 const TODAY = new Date("2026-12-26T09:00:00Z");
 
-const finding = (quote: string, title = "What happened"): Finding => ({
+const finding = (quote: string, about: About = "their_company"): Finding => ({
   id: "F1",
-  about: "their_company",
-  title,
+  about,
+  title: "What happened",
   summary: "",
   quote,
   url: "https://news.example/1",
@@ -17,6 +17,15 @@ const finding = (quote: string, title = "What happened"): Finding => ({
   date: "2026-12-17",
 });
 const PROVEN: Proof = { id: "F1", ok: true, problem: null, dateFrom: "page" };
+const dana: Person = {
+  name: "Dana Whitlock",
+  firstName: "Dana",
+  role: "CFO",
+  company: "Corvane Foods",
+  companyAliases: [],
+  since: null,
+  source: null,
+};
 
 type Label = ReasonAnswer["findings"][string];
 const judged = (found: Finding, label: Partial<Label>) =>
@@ -37,24 +46,80 @@ const judged = (found: Finding, label: Partial<Label>) =>
       },
       words_to_avoid: [],
     },
-    TODAY,
+    { who: dana, playbook: DEFAULT_PLAYBOOK, today: TODAY },
   )[0];
 
 describe("a finding is tied to a problem we solve", () => {
-  const deal = finding("Corvane Foods bought four plants this year");
+  const invoices = finding("Corvane Foods types in its invoices by hand");
 
   it.each<[string, Partial<Label>, string]>([
-    ["when the quote names it", { words: "four  Plants" }, "names_it"],
+    ["when the quote names it", { words: "its  Invoices" }, "names_it"],
     ["when the words are Gemini's own", { words: "paying suppliers" }, "none"],
-    ["when half a word fits", { words: "Foods bought four plan" }, "none"],
-    ["when something changed", { event: "acquisition" }, "makes_it_likely"],
+    ["when half a word fits", { words: "types in its invoic" }, "none"],
+    ["when something changed", { event: "new_system" }, "makes_it_likely"],
     [
       "when it is none of our problems",
-      { problem_id: "none", words: "four plants", event: "acquisition" },
+      { problem_id: "none", words: "its invoices", event: "new_system" },
       "none",
     ],
   ])("%s", (_, label, link) => {
-    expect(judged(deal, label).link).toBe(link);
+    expect(judged(invoices, label).link).toBe(link);
+  });
+
+  it.each([
+    ["purchasing", "Corvane Foods looks for ways to control what AI costs"],
+    ["growth", "Corvane Foods wants its finance team to grow into a partner"],
+    ["close", "Corvane Foods sold more in three months than ever before"],
+  ])("only when it uses a word of the playbook's for %s", (problem_id, quote) => {
+    const label = { problem_id, words: quote };
+    expect(judged(finding(quote), label).link).toBe("none");
+  });
+
+  it.each([
+    ["close", "Corvane Foods is reconciling 40 ledgers"],
+    ["purchasing", "Corvane Foods approves a new supplier in six weeks"],
+    ["invoices", "Corvane Foods runs five ERPs"],
+  ])("in whatever form that word comes for %s", (problem_id, quote) => {
+    const label = { problem_id, words: quote };
+    expect(judged(finding(quote), label).link).toBe("names_it");
+  });
+});
+
+describe("whose story it is", () => {
+  const OWN = "We still type in our invoices by hand";
+
+  it.each<[string, Finding, About, number]>([
+    ["their own words", finding(OWN, "said_it"), "said_it", 4],
+    // The two readings don't agree, so an email mustn't say "you told …".
+    ["somebody's words", finding(OWN, "their_team"), "said_it", 2],
+    [
+      "about them, when a paper writes about them",
+      finding("Whitlock's team types in its invoices by hand", "said_it"),
+      "said_it",
+      3,
+    ],
+    [
+      "their company's, when one reading says so",
+      finding("Corvane Foods types in its invoices", "their_company"),
+      "about_them",
+      1,
+    ],
+  ])("%s", (_, found, about, story) => {
+    expect(judged(found, { about }).points.story).toBe(story);
+  });
+
+  it("has to be in the quote", () => {
+    const label = { words: "invoices", event: "expansion" as const };
+    const vague = "The company still types in its invoices by hand";
+    const nobody = "The quote doesn't say who it is about";
+    expect(judged(finding(vague), label).ruledOut).toBe(nobody);
+    // A job ad hardly ever does, and the rep knows what they pasted.
+    const ad = { ...label, event: "hiring" as const };
+    expect(judged(finding(vague), ad).ruledOut).toBeNull();
+    const pasted = { ...finding(vague), url: null };
+    expect(judged(pasted, label).ruledOut).toBeNull();
+    const named = vague.replace("The company", "Corvane Foods's office");
+    expect(judged(finding(named), label).ruledOut).toBeNull();
   });
 });
 

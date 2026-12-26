@@ -3,6 +3,7 @@ import { EventLog, type Progress, type Run, saveRun } from "@/store/runs";
 import { addContact, getPlaybook } from "@/store/workspace";
 import { readBody } from "./letter";
 import { checkDraft } from "./rules/draft-checks";
+import { ownWordsIn } from "./rules/score";
 import { newState, requestsIn, type Stage } from "./state";
 import { proofsUsed } from "./steps/draft";
 import type { Draft, EventBody, Prospect, RunStatus, Step } from "./types";
@@ -274,6 +275,7 @@ async function edit(run: Run, subject: string, body: string): Promise<void> {
       {
         reasonId: last.reasonId,
         findings: findings.filter((f) => usable.includes(f.id)),
+        ownWords: ownWordsIn(judgements),
         playbook: await getPlaybook(run.workspaceId),
         person,
         caution,

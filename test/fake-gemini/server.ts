@@ -4,7 +4,13 @@ import {
   type ServerResponse,
 } from "node:http";
 import type { Interactions } from "@google/genai";
-import { type FakePage, PAGES, SCENARIOS, type Scenario } from "./scenarios.ts";
+import {
+  type FakePage,
+  NO_NEWS,
+  PAGES,
+  SCENARIOS,
+  type Scenario,
+} from "./scenarios.ts";
 
 /**
  * Stands in for Google's API in tests. It speaks the same streaming format, so the real
@@ -46,17 +52,20 @@ type Trouble =
   /** The answer itself is odd. */
   | "connection_drops"
   | "goes_silent"
+  | "goes_silent_midway"
   | "comes_in_two_parts"
   | "stops_halfway"
   | "has_a_first_version"
   | "search_fails"
-  | "first_page_is_gone";
+  | "bad_news_page_is_gone";
 
 /** Requests in the order they came in, for tests that want to look at a prompt. */
 export const requests: { step: Step; prompt: string }[] = [];
 const calls = new Map<string, number>();
 const troubles: { step: Step; trouble: Trouble }[] = [];
 const gone = new Set<string>();
+/** Lets the first, second, … request that went silent answer after all. */
+export const wakeUp: (() => void)[] = [];
 
 /** Lets something go wrong the next time this step asks, or the next few times. */
 export function goWrong(step: Step, trouble: Trouble, times = 1): void {
@@ -68,6 +77,7 @@ export function resetFake(): void {
   calls.clear();
   troubles.length = 0;
   gone.clear();
+  wakeUp.length = 0;
 }
 
 function stepOf({ system_instruction: system, tools }: Request): Step {
@@ -111,7 +121,7 @@ function answerTo(step: Step, prompt: string): Interactions.Step[] {
     case "news":
       return scenario.news ? research(scenario.news) : [];
     case "pasted":
-      return [says(scenario.pasted ?? { findings: [] })];
+      return [says(scenario.pasted ?? NO_NEWS)];
     case "reason":
       return [says(labels(prompt, scenario))];
     case "draft":
@@ -280,8 +290,8 @@ function textOf(step: Interactions.ModelOutputStep): string {
 
 type Ending = {
   status?: Interactions.Interaction["status"];
-  /** The answer breaks off with this error, or with none at all. */
-  breaks?: { after: number; code: string | null };
+  /** The answer breaks off, or ends with this error code. */
+  breaks?: { after: number; by: "silence" | "hanging_up" | (string & {}) };
 };
 
 async function stream(
@@ -301,8 +311,9 @@ async function stream(
   });
   for (const [index, step] of steps.entries()) {
     if (breaks?.after === index) {
-      if (breaks.code === null) return void response.destroy();
-      const error = { code: breaks.code, message: "It ends here." };
+      if (breaks.by === "silence") return;
+      if (breaks.by === "hanging_up") return void response.destroy();
+      const error = { code: breaks.by, message: "It ends here." };
       send({ event_type: "error", error });
       return void response.end();
     }
@@ -371,10 +382,11 @@ const REFUSALS: Partial<Record<Trouble, [number, object]>> = {
 };
 
 const BREAKS: Partial<Record<Trouble, Ending["breaks"]>> = {
-  busy_midway: { after: 2, code: "service_unavailable" },
-  declined: { after: 0, code: "prohibited_content" },
-  recited: { after: 2, code: "recitation" },
-  connection_drops: { after: 2, code: null },
+  busy_midway: { after: 2, by: "service_unavailable" },
+  declined: { after: 0, by: "prohibited_content" },
+  recited: { after: 2, by: "recitation" },
+  connection_drops: { after: 2, by: "hanging_up" },
+  goes_silent_midway: { after: 3, by: "silence" },
 };
 
 async function read(request: IncomingMessage): Promise<Request> {
@@ -394,8 +406,11 @@ async function handle(
   const next = troubles.findIndex((planned) => planned.step === step);
   const trouble = next === -1 ? null : troubles.splice(next, 1)[0].trouble;
   if (trouble === "goes_silent") {
-    await new Promise((resolve) => response.on("close", resolve));
-    return;
+    await new Promise<void>((resolve) => {
+      wakeUp.push(resolve);
+      response.on("close", resolve);
+    });
+    if (response.destroyed) return;
   }
   const refusal = trouble && REFUSALS[trouble];
   if (refusal) {
@@ -407,9 +422,9 @@ async function handle(
     return;
   }
 
-  if (trouble === "first_page_is_gone") {
+  if (trouble === "bad_news_page_is_gone") {
     const scenario = SCENARIOS.find((s) => body.input.includes(s.match));
-    gone.add(String(scenario?.news?.answer.findings[0].url));
+    gone.add(String(scenario?.news?.answer.bad_news[0].url));
   }
   const steps = answerTo(step, body.input);
   const answer = steps.at(-1);
@@ -430,9 +445,10 @@ async function handle(
     case "stops_halfway":
       return stream(response, [part(0, middle)], { status: "incomplete" });
     case "has_a_first_version": {
-      const { findings } = JSON.parse(text);
-      const early = [...findings, findings[0]].reverse();
-      return stream(response, [says({ findings: early }), ...steps]);
+      const last = JSON.parse(text);
+      const mixed = [...last.changed, ...last.said_in_public];
+      const early = { ...last, said_in_public: mixed, changed: mixed };
+      return stream(response, [says(early), ...steps]);
     }
     case "search_fails":
       return stream(

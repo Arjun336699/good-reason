@@ -19,13 +19,14 @@ import { type Answer, ask, GeminiProblem } from "./gemini";
 import { greeting } from "./letter";
 import { addDays } from "./rules/dates";
 import { checkDraft } from "./rules/draft-checks";
-import { LOOK_AGAIN_DAYS } from "./rules/score";
+import { LOOK_AGAIN_DAYS, ownWordsIn } from "./rules/score";
 import { pageKey } from "./rules/text";
 import { lineForAi } from "./rules/traps";
 import { type RunState, requestsIn, type Stage } from "./state";
 import { type Copied, copyFrom, type ToCopy } from "./steps/copy";
 import {
-  ColdReadAnswer,
+  claimsIn,
+  coldReadAnswer,
   coldReadChecks,
   coldReadPrompt,
   coldReadSystem,
@@ -42,6 +43,7 @@ import {
   toSentences,
 } from "./steps/draft";
 import {
+  findingsIn,
   NewsAnswer,
   newsPrompt,
   newsSystem,
@@ -349,12 +351,15 @@ async function news(work: Work): Promise<Result> {
   const { pastedOnly } = state;
   // What an earlier look found stays, and new findings get the next numbers.
   const earlier = pastedOnly ? state.findings : [];
-  const found: Finding[] = [];
-  const take = (raw: unknown, index: number) => {
+  const shown: Finding[] = [];
+  const take = (raw: unknown, index: number): Finding[] => {
     const finding = toFinding(raw, `F${earlier.length + index + 1}`);
-    if (!finding || isDeepStrictEqual(finding, found[index])) return;
-    found[index] = finding;
-    log.add("news", { kind: "finding", finding });
+    if (!finding) return [];
+    if (!isDeepStrictEqual(finding, shown[index])) {
+      shown[index] = finding;
+      log.add("news", { kind: "finding", finding });
+    }
+    return [finding];
   };
 
   log.add("news", { kind: "step_started", keep: pastedOnly });
@@ -366,12 +371,11 @@ async function news(work: Work): Promise<Result> {
     schema: NewsAnswer,
     effort: pastedOnly ? "low" : "medium",
     web: pastedOnly ? undefined : "search",
-    list: { key: "findings", onItem: take },
+    onItem: take,
     onActivity: (activity) => log.add("news", activity),
   });
   // What came in on the way may have been a first version. This is the last one.
-  value.findings.forEach(take);
-  const findings = found.slice(0, value.findings.length).filter(Boolean);
+  const findings = findingsIn(value).flatMap(take).filter(isFirstWithItsQuote);
   const forAi = lineForAi(prospect.note);
   if (forAi) {
     log.add("news", { kind: "trap", trap: { url: null, quote: forAi } });
@@ -393,6 +397,13 @@ async function news(work: Work): Promise<Result> {
     next: "proof",
   };
 }
+
+/** Gemini may put the same words in two of its lists. */
+const isFirstWithItsQuote = (
+  { quote }: Finding,
+  index: number,
+  findings: Finding[],
+) => findings.findIndex((other) => other.quote === quote) === index;
 
 // 4. Proof
 
@@ -457,7 +468,11 @@ async function reason(work: Work): Promise<Result> {
       effort: "medium",
     }));
   }
-  const judgements = judge(findings, state.proofs, answer, today);
+  const judgements = judge(findings, state.proofs, answer, {
+    who,
+    playbook,
+    today,
+  });
   for (const judgement of judgements)
     log.add("reason", { kind: "judged", judgement });
 
@@ -517,6 +532,7 @@ async function draft(work: Work): Promise<Result> {
     others: state.findings.filter(
       (f) => f.id !== chosen.id && decent.includes(f.id),
     ),
+    ownWords: ownWordsIn(state.judgements),
     caution: state.caution,
     request: state.request ? { text: state.request, previous } : null,
     requests: requestsIn(state),
@@ -588,12 +604,9 @@ async function write(
     prompt,
     schema: draftAnswer(brief, playbook),
     effort: "medium",
-    list: {
-      key: "sentences",
-      onItem: (raw, index) => {
-        const sentence = toSentence(raw);
-        if (sentence) log.add("draft", { kind: "sentence", index, sentence });
-      },
+    onItem: (raw, index) => {
+      const sentence = toSentence(raw);
+      if (sentence) log.add("draft", { kind: "sentence", index, sentence });
     },
   });
   const text = { subject: value.subject.trim(), sentences: toSentences(value) };
@@ -601,6 +614,7 @@ async function write(
     reasonId: brief.reason.id,
     findings: [brief.reason, ...brief.others],
     playbook,
+    ownWords: brief.ownWords,
     person: brief.person,
     caution: brief.caution,
     requests: brief.requests,
@@ -621,15 +635,16 @@ async function write(
   if (!rewrite && failures(drafted) > 0) return drafted;
 
   log.add("draft", { kind: "reading" });
+  const claims = claimsIn(text.sentences, brief, playbook, work.today);
   const { value: read } = await work.ask({
     system: coldReadSystem,
-    prompt: coldReadPrompt(brief, text, playbook, work.today),
-    schema: ColdReadAnswer,
+    prompt: coldReadPrompt(brief, text, claims, work.today),
+    schema: coldReadAnswer(claims),
     effort: "low",
   });
   return {
     ...drafted,
-    checks: [...checks, ...coldReadChecks(read)],
+    checks: [...checks, ...coldReadChecks(read, claims)],
     coldRead: toColdRead(read),
   };
 }

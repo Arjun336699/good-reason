@@ -28,7 +28,9 @@ const Candidate = z.object({
   quote: z
     .string()
     .nullable()
-    .describe("Words copied exactly from that page that state the job"),
+    .describe(
+      "The 5 to 15 words of that page that state the job, copied letter by letter",
+    ),
   at_listed_company: z
     .boolean()
     .describe("True if they work at the company on the list today"),
@@ -45,15 +47,25 @@ export const PersonAnswer = z.object({
       from_company: z.string(),
       to_role: z.string().nullable(),
       to_company: z.string().nullable(),
-      date: z
+      leaves: z
         .string()
         .nullable()
         .describe(
-          "First day in the new job, YYYY-MM-DD or YYYY-MM. Null if no page says it.",
+          "Last day in the old job, YYYY-MM-DD or YYYY-MM. Null if no page says it.",
+        ),
+      starts: z
+        .string()
+        .nullable()
+        .describe(
+          "First day in the new job, YYYY-MM-DD or YYYY-MM. Often weeks after the last day in the old one. Null if no page says it.",
         ),
       url: z.string().describe("Address of a page that says so"),
       site: z.string().describe("Name of that site or publication"),
-      quote: z.string().describe("Words copied exactly from that page"),
+      quote: z
+        .string()
+        .describe(
+          "The 5 to 25 words of that page that say so, copied letter by letter",
+        ),
       successor: z
         .object({ name: z.string(), role: z.string() })
         .nullable()
@@ -209,7 +221,8 @@ function askAboutMove(
       companyAliases: sameCompany(base?.company ?? "", move.to_company)
         ? (base?.companyAliases ?? [])
         : [],
-      since: move.date,
+      // Nobody is in a new job before they have left the old one.
+      since: move.starts ?? (gone ? null : move.leaves),
       source,
     });
   }
@@ -243,13 +256,30 @@ function askAboutMove(
     title: gone
       ? `${name} has left ${move.from_company}`
       : `${name} is about to leave ${move.from_company}`,
-    text: newJob
-      ? `The list is out of date. ${gone ? "They are now" : "They will become"} ${newJob}${move.date ? `, ${gone ? "since" : "from"} ${readable(move.date)}` : ""}.`
-      : `The list is out of date${move.date ? ` since ${readable(move.date)}` : ""}, and no page says where they went.`,
+    text: gone ? afterTheMove(move, newJob) : beforeTheMove(move, newJob),
     source,
     options,
     textLabel: null,
   });
+}
+
+type Dates = Pick<NonNullable<PersonAnswer["move"]>, "leaves" | "starts">;
+
+function afterTheMove({ leaves, starts }: Dates, newJob: string): string {
+  return newJob
+    ? `The list is out of date. They are now ${newJob}${starts ? `, since ${readable(starts)}` : ""}.`
+    : `The list is out of date${leaves ? ` since ${readable(leaves)}` : ""}, and no page says where they went.`;
+}
+
+function beforeTheMove({ leaves, starts }: Dates, newJob: string): string {
+  return [
+    newJob
+      ? `They will become ${newJob}${starts ? `, from ${readable(starts)}` : ""}.`
+      : "No page says where they are going.",
+    leaves && `Their last day is ${readable(leaves)}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 function ask(candidates: Person[], question: Question): PersonDecision {

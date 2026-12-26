@@ -1,4 +1,11 @@
-import type { About, Finding, Link, OffLimits, Points } from "../types";
+import type {
+  About,
+  Finding,
+  Judgement,
+  Link,
+  OffLimits,
+  Points,
+} from "../types";
 import { ageInDays } from "./dates";
 
 /**
@@ -62,6 +69,12 @@ export function score(
   return { story, link, fresh, total: story + link + fresh };
 }
 
+/** The findings that are the person's own public words. Only of those an email may say so. */
+export const ownWordsIn = (judgements: Judgement[]): string[] =>
+  judgements
+    .filter(({ points }) => points.story === STORY_POINTS.said_it)
+    .map(({ id }) => id);
+
 export const OFF_LIMITS_WORDS: Record<OffLimits, string> = {
   job_cuts: "job cuts",
   legal_trouble: "legal trouble",
@@ -77,11 +90,15 @@ export const OFF_LIMITS_WORDS: Record<OffLimits, string> = {
 /** Why a finding can't be the reason to write, or null when it can. */
 export function ruledOut(
   points: Points,
-  link: Link,
-  offLimits: OffLimits | null,
+  {
+    link,
+    offLimits,
+    saysWho,
+  }: { link: Link; offLimits: OffLimits | null; saysWho: boolean },
 ): string | null {
   if (offLimits)
     return `Never a reason to write: ${OFF_LIMITS_WORDS[offLimits]}`;
+  if (!saysWho) return "The quote doesn't say who it is about";
   if (link === "none") return "Nothing to do with what we sell";
   if (points.total < ENOUGH_POINTS) {
     return `Too weak: ${points.total} of ${MOST_POINTS} points, and ${ENOUGH_POINTS} is the least`;

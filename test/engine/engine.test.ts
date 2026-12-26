@@ -230,14 +230,14 @@ describe("edge case: the loudest news is bad news", () => {
       prospect("Priyanka Raman", "Northgate Retail", "COO"),
     );
     expect(run.status).toBe("ready");
-    expect(view.caution?.news.map((n) => n.findingId)).toEqual(["F1"]);
+    expect(view.caution?.news.map((n) => n.findingId)).toEqual(["F2"]);
     // The job cuts have the most points and still can't be the reason.
-    const cuts = view.findings.find((f) => f.finding.id === "F1");
+    const cuts = view.findings.find((f) => f.finding.id === "F2");
     expect(cuts).toMatchObject({
       state: "ruled_out",
       judgement: { ruledOut: "Never a reason to write: job cuts" },
     });
-    expect(view.findings[0].finding.id).toBe("F2");
+    expect(view.findings[0].finding.id).toBe("F1");
     expect(view.drafts[0].checks.find((c) => c.id === "caution")?.ok).toBe(
       true,
     );
@@ -248,13 +248,13 @@ describe("edge case: the loudest news is bad news", () => {
   });
 
   it("warns the rep even when nobody could confirm it", async () => {
-    goWrong("news", "first_page_is_gone");
+    goWrong("news", "bad_news_page_is_gone");
     const { run, view } = await start(
       prospect("Priyanka Raman", "Northgate Retail", "COO"),
     );
     expect(run.status).toBe("ready");
-    expect(view.caution?.news.map((n) => n.findingId)).toEqual(["F1"]);
-    const cuts = view.findings.find((f) => f.finding.id === "F1");
+    expect(view.caution?.news.map((n) => n.findingId)).toEqual(["F2"]);
+    const cuts = view.findings.find((f) => f.finding.id === "F2");
     expect(cuts).toMatchObject({
       state: "ruled_out",
       proof: { ok: false, unconfirmed: true },
@@ -274,7 +274,7 @@ describe("edge case: the loudest news is bad news", () => {
   it("refuses to use the bad news, even when asked", async () => {
     const { id } = await start(prospect("Priyanka Raman", "Northgate Retail"));
     await expect(
-      decide(id, { do: "use_reason", findingId: "F1" }),
+      decide(id, { do: "use_reason", findingId: "F2" }),
     ).rejects.toThrow("can't be the reason");
   });
 });

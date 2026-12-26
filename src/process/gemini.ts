@@ -28,13 +28,15 @@ type Question<Schema extends z.ZodType> = {
   /** What it may use besides its own head. Leave out for a question it can answer alone. */
   web?: keyof typeof TOOLS;
   /**
-   * Called with each finished item of this top-level list while the answer is still coming
-   * in. A second version of the answer starts again at index 0.
+   * Called with each finished item of the answer's lists while the rest is still coming in.
+   * A second version of the answer starts again at index 0.
    */
-  list?: { key: string; onItem: (item: unknown, index: number) => void };
+  onItem?: (item: unknown, index: number) => void;
   onActivity?: (activity: Activity) => void;
   /** Called with what went wrong, right before it asks once more. */
   onRetry?: (why: string) => void;
+  /** How many silences it sits out before it gives up. */
+  patience?: number;
   signal?: AbortSignal;
 };
 
@@ -48,19 +50,20 @@ export type Answer<T> = {
 
 /** A problem the rep should read, in plain words. */
 export class GeminiProblem extends Error {
+  /** What was spent until it came up. */
+  cost = NOTHING;
   constructor(
     message: string,
-    /** What was spent until it came up. */
-    public cost = NOTHING,
-    readonly worthRetrying = false,
+    /** "Nothing" when it's about the account, and someone has to look after that first. */
+    readonly mayWork:
+      | "another_try"
+      | "another_question"
+      | "nothing" = "nothing",
   ) {
     super(message);
     this.name = "GeminiProblem";
   }
 }
-
-/** Gemini can't or won't answer this one question. The next one may work. */
-export class Unanswered extends GeminiProblem {}
 
 export const model = () => process.env.GEMINI_MODEL || "gemini-3.1-flash-lite";
 export const hasKey = () => Boolean(process.env.GEMINI_API_KEY);
@@ -80,10 +83,13 @@ const MAX_TOKENS = 32_000;
  */
 const TIMEOUT_MS = 140_000;
 /**
- * About one call in twenty goes silent, and the same question gets an answer in seconds
- * when it is asked again. So this is how long each try waits for the next sign of life.
+ * About one call in ten goes silent, and the same question gets an answer in seconds when it
+ * is asked again. Nearly every answer is complete within 8 seconds. So after a silence this
+ * long the question goes out once more, next to what is still open, and the first answer
+ * counts. The last silence is the one that ends it.
  */
-const SILENCE_MS = [25_000, 40_000, 50_000];
+const SILENCE_MS = [8_000, 6_000, 10_000, 30_000];
+/** After half an answer, a dropped connection or a busy moment. */
 const RETRY_AFTER_MS = [1_500, 5_000];
 
 /** A connection for each question, so that one that hangs can't hold up the others. */
@@ -100,42 +106,113 @@ const connect = () =>
     },
   });
 
-/** A dropped connection or half an answer is worth another try. A wrong key isn't. */
-export async function ask<Schema extends z.ZodType>(
+/**
+ * Asks until there is an answer. Silence, half an answer or a dropped connection is worth
+ * another try. A wrong key isn't.
+ */
+export function ask<Schema extends z.ZodType>(
   question: Question<Schema>,
 ): Promise<Answer<z.infer<Schema>>> {
+  const { patience = SILENCE_MS.length, onRetry, signal } = question;
+  const over = new AbortController();
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
-  let spent = NOTHING;
-  for (let attempt = 0; ; attempt++) {
-    try {
-      const answer = await askOnce(question, SILENCE_MS[attempt], timeout);
-      return { ...answer, cost: plus(spent, answer.cost) };
-    } catch (error) {
-      if (!(error instanceof GeminiProblem)) throw error;
-      spent = plus(spent, error.cost);
-      error.cost = spent;
-      const wait = RETRY_AFTER_MS[attempt];
-      if (!error.worthRetrying || wait === undefined) throw error;
-      question.onRetry?.(error.message);
-      await new Promise((resolve) => setTimeout(resolve, wait));
-    }
-  }
+  // Given a signal, the library forgets its own timeout. So every limit is a signal.
+  const limits = [over.signal, timeout, ...(signal ? [signal] : [])];
+  const costs: Cost[] = [];
+  const show = furthestOf(question.onItem);
+  let open = 0;
+  let silences = 0;
+  let failures = 0;
+  let next: NodeJS.Timeout | undefined;
+
+  return new Promise((resolve, reject) => {
+    const stop = () => {
+      clearTimeout(next);
+      over.abort();
+      return costs.reduce(plus, NOTHING);
+    };
+    const giveUp = (error: unknown) => {
+      const cost = stop();
+      if (error instanceof GeminiProblem) error.cost = cost;
+      reject(error);
+    };
+    /** Every sign of life, from any of the tries, starts the clock afresh. */
+    const listen = () => {
+      clearTimeout(next);
+      next = setTimeout(() => {
+        const why = "Gemini went silent.";
+        if (++silences === patience) {
+          return giveUp(new GeminiProblem(why, "another_question"));
+        }
+        onRetry?.(why);
+        send();
+      }, SILENCE_MS[silences]);
+    };
+    const send = () => {
+      const number = costs.push(NOTHING) - 1;
+      open++;
+      listen();
+      askOnce(question, {
+        signal: AbortSignal.any(limits),
+        onSign: listen,
+        onCost: (cost) => {
+          costs[number] = cost;
+        },
+        onItems: (items) => show(number, items),
+      }).then(
+        (answer) => resolve({ ...answer, cost: stop() }),
+        (error) => {
+          open--;
+          if (over.signal.aborted) return;
+          if (timeout.aborted) {
+            const why = "Gemini takes too long right now.";
+            return giveUp(new GeminiProblem(why, "another_question"));
+          }
+          const again =
+            error instanceof GeminiProblem && error.mayWork === "another_try";
+          if (!again) return giveUp(error);
+          // Another try is still at it.
+          if (open > 0) return;
+          const wait = RETRY_AFTER_MS[failures++];
+          if (wait === undefined) return giveUp(error);
+          onRetry?.(error.message);
+          clearTimeout(next);
+          next = setTimeout(send, wait);
+        },
+      );
+    };
+    send();
+  });
 }
 
+/** Two answers can come in side by side. Only the one that is further along is passed on. */
+function furthestOf(onItem: Question<z.ZodType>["onItem"] = () => {}) {
+  let ahead = 0;
+  let shown = 0;
+  return (number: number, items: unknown[]) => {
+    if (number !== ahead) {
+      if (items.length <= shown) return;
+      ahead = number;
+      shown = 0;
+    }
+    for (; shown < items.length; shown++) onItem(items[shown], shown);
+    shown = items.length;
+  };
+}
+
+type Try = {
+  signal: AbortSignal;
+  onSign: () => void;
+  /** Called with what this try has cost so far. */
+  onCost: (cost: Cost) => void;
+  /** Called with every finished item so far, also when the answer starts afresh. */
+  onItems: (items: unknown[]) => void;
+};
+
 async function askOnce<Schema extends z.ZodType>(
-  {
-    system,
-    prompt,
-    schema,
-    effort,
-    web,
-    list,
-    onActivity,
-    signal,
-  }: Question<Schema>,
-  silenceMs: number,
-  timeout: AbortSignal,
-): Promise<Answer<z.infer<Schema>>> {
+  { system, prompt, schema, effort, web, onActivity }: Question<Schema>,
+  { signal, onSign, onCost, onItems }: Try,
+): Promise<Omit<Answer<z.infer<Schema>>, "cost">> {
   client ??= connect();
 
   const searched: string[] = [];
@@ -146,20 +223,9 @@ async function askOnce<Schema extends z.ZodType>(
   const queries = new Map<string, string[]>();
   let cost = NOTHING;
   let text = "";
-  let sent = 0;
   let status: string | undefined;
 
-  const silence = new AbortController();
-  let waiting: NodeJS.Timeout | undefined;
-  const listen = () => {
-    clearTimeout(waiting);
-    waiting = setTimeout(() => silence.abort(), silenceMs);
-  };
-  // Given a signal, the library forgets its own timeout. So every limit is a signal.
-  const limits = [silence.signal, timeout, ...(signal ? [signal] : [])];
-
   try {
-    listen();
     const events = await client.interactions.create(
       {
         model: model(),
@@ -179,32 +245,35 @@ async function askOnce<Schema extends z.ZodType>(
         // Google would otherwise keep the question and the answer.
         store: false,
       },
-      { signal: AbortSignal.any(limits) },
+      { signal },
     );
 
     for await (const event of events) {
-      listen();
+      signal.throwIfAborted();
+      onSign();
       switch (event.event_type) {
         case "step.start":
           steps.set(event.index, event.step);
           // What it wrote before it looked something up was a first version.
           if (!["model_output", "thought"].includes(event.step.type)) {
             text = "";
-            sent = 0;
+            onItems([]);
           }
           break;
         case "step.delta":
           if (event.delta.type === "text") {
             text += event.delta.text;
-            if (!list) break;
-            const items = completeItems(text, list.key);
-            for (; sent < items.length; sent++) list.onItem(items[sent], sent);
+            onItems(completeItems(text));
           } else {
             Object.assign(steps.get(event.index) ?? {}, event.delta);
           }
           break;
         case "step.stop":
           report(steps.get(event.index), queries, searched, opened, onActivity);
+          // Nobody says what a call cost that breaks off. Its searches are most of it.
+          if (cost === NOTHING) {
+            onCost(costOfSearches([...queries.values()].flat().length));
+          }
           break;
         case "interaction.completed": {
           const { interaction } = event;
@@ -213,6 +282,7 @@ async function askOnce<Schema extends z.ZodType>(
             cost,
             costOf(interaction.model ?? model(), interaction.usage ?? {}),
           );
+          onCost(cost);
           break;
         }
         case "error":
@@ -222,28 +292,19 @@ async function askOnce<Schema extends z.ZodType>(
     if (status === undefined) throw new StreamError();
     if (status === "failed") throw new StreamError({ code: "api_error" });
   } catch (error) {
-    // Nobody says what a call cost that broke off. Its searches are most of it.
-    if (cost === NOTHING) {
-      cost = costOfSearches([...queries.values()].flat().length);
-    }
-    if (silence.signal.aborted) {
-      throw new GeminiProblem("Gemini went silent.", cost, true);
-    }
-    if (timeout.aborted) {
-      throw new GeminiProblem("Gemini takes too long right now.", cost);
-    }
     // Google stops an answer that comes too close to published text, and quotes can.
     if (!(error instanceof StreamError) || error.code !== "recitation") {
-      throw explain(error, cost);
+      throw explain(error);
     }
-  } finally {
-    clearTimeout(waiting);
   }
   const value = status === "completed" ? readAnswer(text, schema) : undefined;
   if (value === undefined) {
-    throw new Unanswered("Gemini's answers came back incomplete.", cost, true);
+    throw new GeminiProblem(
+      "Gemini's answers came back incomplete.",
+      "another_try",
+    );
   }
-  return { value, searched, opened, cost };
+  return { value, searched, opened };
 }
 
 /** Why a page didn't open, by the status that the API gives. */
@@ -313,9 +374,9 @@ class StreamError extends Error {
  * What a rep should read when no answer comes. Google puts the cause in the HTTP status, in
  * a code or only in a sentence, so this looks at all three.
  */
-function explain(thrown: unknown, cost: Cost): Error {
-  const problem = (text: string, worthRetrying = false) =>
-    new GeminiProblem(text, cost, worthRetrying);
+function explain(thrown: unknown): Error {
+  const problem = (...about: ConstructorParameters<typeof GeminiProblem>) =>
+    new GeminiProblem(...about);
 
   const error =
     thrown instanceof ContinuationInterruptedError ? thrown.cause : thrown;
@@ -343,17 +404,17 @@ function explain(thrown: unknown, cost: Cost): Error {
   if (status === 429 || says(/rate_limit_exceeded|too_many_requests/)) {
     return problem(
       "The Gemini account has used up its limit for this minute.",
-      true,
+      "another_try",
     );
   }
   if (says(/safety|prohibited_content|blocklist|content_blocked|spii/i)) {
-    return new Unanswered("Gemini declined to answer.", cost);
+    return problem("Gemini declined to answer.", "another_question");
   }
   if (status >= 500 || says(/api_error|unavailable|deadline|timeout/i)) {
-    return problem("Gemini is busy right now.", true);
+    return problem("Gemini is busy right now.", "another_try");
   }
   if (status === 0 && !says(/"code"/)) {
-    return problem("The connection to Gemini dropped.", true);
+    return problem("The connection to Gemini dropped.", "another_try");
   }
   console.error("Gemini request failed", status, body);
   if (status === 403) {

@@ -1,4 +1,4 @@
-import { wordsOnly } from "./text";
+import { withoutOwner, wordsOnly } from "./text";
 
 /** What a sentence claims that code can look up: its figures and its names. */
 
@@ -122,8 +122,7 @@ export function evidenceFrom(texts: string[]): Evidence {
   const text = texts.join("\n");
   return {
     figures: new Set(figuresIn(text).map((figure) => figure.value)),
-    // The second time without "'s", because "Macy's" and "Allstate's" look alike.
-    words: ` ${wordsOnly(text)} ${wordsOnly(text.replace(/['’]s\b/g, ""))} `,
+    words: ` ${wordsOnly(text)} ${wordsOnly(withoutOwner(text))} `,
   };
 }
 

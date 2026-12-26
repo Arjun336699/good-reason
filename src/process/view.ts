@@ -180,34 +180,24 @@ function apply(view: Building, { step, at, body }: RunEvent): void {
       view.prospect = body.prospect;
       break;
     case "search":
-      view.activity.push({
-        key: `${step}-s${view.activity.length}`,
+      show(view, { step, kind: "search", text: body.query, ok: null });
+      break;
+    case "searched":
+      show(view, {
         step,
         kind: "search",
         text: body.query,
-        url: null,
-        ok: null,
-        note: null,
+        ok: body.problem === null,
+        note: body.problem,
       });
       break;
-    case "searched": {
-      const search = view.activity.findLast(
-        (a) => a.kind === "search" && a.text === body.query && a.ok === null,
-      );
-      if (search) {
-        search.ok = body.problem === null;
-        search.note = body.problem;
-      }
-      break;
-    }
     case "suggestions":
       if (!view.suggestions.some(({ html }) => html === body.html)) {
         view.suggestions.push({ step, html: body.html });
       }
       break;
     case "page":
-      view.activity.push({
-        key: `${step}-p${view.activity.length}`,
+      show(view, {
         step,
         kind: "page",
         text: siteOf(body.url, body.site),
@@ -215,12 +205,6 @@ function apply(view: Building, { step, at, body }: RunEvent): void {
         ok: body.problem === null,
         note: body.problem,
       });
-      break;
-    case "asked_again":
-      // Whatever the last try was looking for, the next one starts afresh.
-      view.activity = view.activity.filter(
-        (a) => a.step !== step || a.ok !== null,
-      );
       break;
     case "person":
       view.person = body.person;
@@ -309,6 +293,25 @@ function apply(view: Building, { step, at, body }: RunEvent): void {
     case "retry":
       view.failure = null;
       break;
+  }
+}
+
+/** Each search and page is listed once. When Gemini is asked again, it often repeats them. */
+function show(
+  { activity }: Building,
+  now: Omit<ActivityView, "key" | "url" | "note"> &
+    Partial<Pick<ActivityView, "url" | "note">>,
+): void {
+  const { step, kind, text, url = null, ok, note = null } = now;
+  const known = activity.find(
+    (a) =>
+      a.step === step && a.kind === kind && a.text === text && a.url === url,
+  );
+  if (!known) {
+    const key = `${step}-${activity.length}`;
+    activity.push({ key, step, kind, text, url, ok, note });
+  } else if (!known.ok) {
+    Object.assign(known, { ok, note });
   }
 }
 
