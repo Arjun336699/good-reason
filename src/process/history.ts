@@ -28,6 +28,16 @@ export function historyOf(events: RunEvent[]): Entry[] {
   });
 }
 
+/** What each step cost in US dollars, in the order of the run. */
+export function costsOf(events: RunEvent[]): [Step, number][] {
+  const costs = new Map<Step, number>();
+  for (const { step, body } of events) {
+    if (body.kind !== "cost") continue;
+    costs.set(step, (costs.get(step) ?? 0) + body.cost.usd);
+  }
+  return [...costs];
+}
+
 const claude = (what: string, url?: string | null): Line => ({
   who: "Claude",
   what,

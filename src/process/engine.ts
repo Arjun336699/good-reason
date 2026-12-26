@@ -15,6 +15,7 @@ import {
 import { addSpend, holdBudget } from "@/store/spend";
 import { getPlaybook, listContacts } from "@/store/workspace";
 import { type Activity, type Answer, ask, ClaudeProblem } from "./claude";
+import type { Cost } from "./cost";
 import { addDays } from "./rules/dates";
 import { checkDraft } from "./rules/draft-checks";
 import { LOOK_AGAIN_DAYS } from "./rules/score";
@@ -175,7 +176,7 @@ async function workOnRun(run: Run, handOverAt: number): Promise<void> {
           playbook,
           log,
           today: new Date(),
-          ask: askAndCount(run.id, cancel.signal),
+          ask: askAndCount(run.id, stage, log, cancel.signal),
         }),
       );
       state = { ...state, ...result.state, next: result.next };
@@ -203,7 +204,9 @@ async function workOnRun(run: Run, handOverAt: number): Promise<void> {
     await save({ status: "failed", headline: message });
   } finally {
     clearInterval(heartbeat);
-    await giveBack?.();
+    // A call that is broken off still costs money, and nobody says how much. What was
+    // held back for this run then counts as spent.
+    if (!cancel.signal.aborted) await giveBack?.();
   }
 }
 
@@ -222,19 +225,29 @@ async function withRetries<T>(stage: () => Promise<T>): Promise<T> {
 }
 
 /** Every call goes through here, so no cost is ever left out, not even a failed one. */
-function askAndCount(runId: string, signal: AbortSignal): typeof ask {
-  const count = async (usd: number) => {
-    await Promise.all([saveRun(runId, { addCost: usd }), addSpend(usd)]);
+function askAndCount(
+  runId: string,
+  step: Step,
+  log: EventLog,
+  signal: AbortSignal,
+): typeof ask {
+  const count = async (cost: Cost) => {
+    if (cost.usd === 0) return;
+    log.add(step, { kind: "cost", cost });
+    await Promise.all([
+      saveRun(runId, { addCost: cost.usd }),
+      addSpend(cost.usd),
+    ]);
   };
   return async <Schema extends z.ZodType>(
     question: Parameters<typeof ask<Schema>>[0],
   ): Promise<Answer<z.infer<Schema>>> => {
     try {
       const answer = await ask({ ...question, signal });
-      await count(answer.costUsd);
+      await count(answer.cost);
       return answer;
     } catch (error) {
-      if (error instanceof ClaudeProblem) await count(error.costUsd);
+      if (error instanceof ClaudeProblem) await count(error.cost);
       throw error;
     }
   };

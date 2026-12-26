@@ -42,6 +42,7 @@ const troubles = new Map<string, string[]>([
   ["Penniless", ["no_credit"]],
   ["Searchless", ["no_search"]],
   ["Curious", ["search_limit"]],
+  ["Endless", ["no_end"]],
   ["Redirected", ["none", "redirect"]],
 ]);
 
@@ -310,6 +311,10 @@ async function handle(
     return;
   }
 
+  if (trouble === "no_end") {
+    await new Promise((resolve) => response.on("close", resolve));
+    return;
+  }
   if (trouble === "overloaded") {
     response.writeHead(529, {
       "content-type": "application/json",

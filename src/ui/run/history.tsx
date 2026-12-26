@@ -1,8 +1,11 @@
 "use client";
 
 import { Fragment, useState } from "react";
-import { type Entry, historyOf } from "@/process/history";
+import { costsOf, type Entry, historyOf } from "@/process/history";
 import { hostOf } from "@/process/rules/text";
+import type { Step } from "@/process/types";
+import { money } from "../format";
+import { STEP_NAMES } from "../words";
 import { PageLink } from "./evidence";
 import type { FollowedRun } from "./use-run";
 
@@ -18,8 +21,25 @@ export function History({ run }: { run: FollowedRun }) {
         Who did what, and when
       </summary>
       {/* Only drawn when open. The times are local, and the server can't know those. */}
-      {open && <Entries entries={historyOf(run.happened)} mine={run.mine} />}
+      {open && (
+        <div className="mt-3 animate-arrive rounded-sheet bg-sheet px-4 py-3 text-small shadow-sheet sm:px-6 sm:py-4">
+          <Entries entries={historyOf(run.happened)} mine={run.mine} />
+          <Costs costs={costsOf(run.happened)} />
+        </div>
+      )}
     </details>
+  );
+}
+
+function Costs({ costs }: { costs: [Step, number][] }) {
+  if (costs.length === 0) return null;
+  const each = costs.map(
+    ([step, usd]) => `${STEP_NAMES[step].toLowerCase()} ${money(usd)}`,
+  );
+  return (
+    <p className="mt-3 border-t border-rule pt-3 text-ink-2">
+      The cost by step: {each.join(", ")}.
+    </p>
   );
 }
 
@@ -32,7 +52,7 @@ const LOOKS: Record<Entry["who"], string> = {
 function Entries({ entries, mine }: { entries: Entry[]; mine: boolean }) {
   let day = "";
   return (
-    <ol className="mt-3 animate-arrive rounded-sheet bg-sheet px-4 py-3 text-small shadow-sheet sm:px-6 sm:py-4">
+    <ol>
       {entries.map(({ seq, at, who, what, url }) => {
         const on = new Date(at).toLocaleDateString("en-GB", {
           day: "numeric",

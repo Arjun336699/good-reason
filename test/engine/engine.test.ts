@@ -7,10 +7,11 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from "vitest";
 import { act } from "@/process/actions";
 import { workOnDesk } from "@/process/engine";
-import { historyOf } from "@/process/history";
+import { costsOf, historyOf } from "@/process/history";
 import type { Prospect } from "@/process/types";
 import { buildView } from "@/process/view";
 import { db } from "@/store/db";
@@ -18,6 +19,7 @@ import { addRecording, toRecording } from "@/store/recordings";
 import {
   createRun,
   eventsAfter,
+  HEARTBEAT_MS,
   listRuns,
   loadRun,
   runsToday,
@@ -119,7 +121,7 @@ describe("the happy path", () => {
   });
 
   it("counts the cost of every call", async () => {
-    const { run } = await start(prospect("Dana Whitlock", "Corvane Foods"));
+    const { id, run } = await start(prospect("Dana Whitlock", "Corvane Foods"));
     // 6 calls of 9,000 tokens in and 700 out, plus 4 searches.
     expect(requests.map((r) => r.step)).toEqual([
       "person",
@@ -130,6 +132,15 @@ describe("the happy path", () => {
       "cold_read",
     ]);
     expect(run.costUsd).toBeCloseTo(6 * (0.036 + 0.014) + 4 * 0.01, 5);
+    const byStep = costsOf(await eventsAfter(id, 0));
+    expect(byStep.map(([step]) => step)).toEqual([
+      "person",
+      "news",
+      "reason",
+      "draft",
+    ]);
+    const total = byStep.reduce((sum, [, usd]) => sum + usd, 0);
+    expect(total).toBeCloseTo(run.costUsd, 5);
   });
 
   it("remembers an approved draft, so the next run on that person stops", async () => {
@@ -555,6 +566,23 @@ describe("the daily budget", () => {
     const before = await spent();
     const { run } = await start(prospect("Dana Whitlock", "Corvane Foods"));
     expect((await spent()) - before).toBeCloseTo(run.costUsd, 5);
+  });
+
+  it("counts what it held when a run is stopped in the middle of an answer", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval"] });
+    const before = await spent();
+    const id = await createRun(desk, prospect("Endless Dana Whitlock"));
+    const work = workOnDesk(desk);
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    const run = await loadRun(id);
+    if (run) await act(run, { do: "stop" });
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
+    await work;
+    vi.useRealTimers();
+
+    expect((await loadRun(id))?.status).toBe("stopped");
+    expect(buildView(await eventsAfter(id, 0)).failure).toBeNull();
+    expect((await spent()) - before).toBeCloseTo(0.5, 5);
   });
 
   it("starts nothing when there is no room left for a whole run", async () => {

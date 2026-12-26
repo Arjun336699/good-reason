@@ -1,4 +1,30 @@
-/** What a call cost, in US dollars. Prices per million tokens, checked December 2026. */
+/** What one or more calls used, and what that came to. */
+export type Cost = {
+  usd: number;
+  searches: number;
+  /** `reread` came from the cache, at a fraction of the price. */
+  tokens: { read: number; reread: number; written: number };
+};
+
+export const NOTHING: Cost = {
+  usd: 0,
+  searches: 0,
+  tokens: { read: 0, reread: 0, written: 0 },
+};
+
+export function plus(a: Cost, b: Cost): Cost {
+  return {
+    usd: a.usd + b.usd,
+    searches: a.searches + b.searches,
+    tokens: {
+      read: a.tokens.read + b.tokens.read,
+      reread: a.tokens.reread + b.tokens.reread,
+      written: a.tokens.written + b.tokens.written,
+    },
+  };
+}
+
+/** US dollars per million tokens, checked December 2026. */
 type Price = {
   input: number;
   output: number;
@@ -41,13 +67,20 @@ export type Usage = {
   server_tool_use: { web_search_requests: number } | null;
 };
 
-export function costOf(model: string, usage: Usage): number {
+export function costOf(model: string, usage: Usage): Cost {
   const price = PRICES[model] ?? UNKNOWN;
-  const tokens =
-    usage.input_tokens * price.input +
-    usage.output_tokens * price.output +
-    (usage.cache_read_input_tokens ?? 0) * price.cacheRead +
-    (usage.cache_creation_input_tokens ?? 0) * price.cacheWrite;
+  const cached = usage.cache_creation_input_tokens ?? 0;
+  const reread = usage.cache_read_input_tokens ?? 0;
+  const written = usage.output_tokens;
   const searches = usage.server_tool_use?.web_search_requests ?? 0;
-  return tokens / 1_000_000 + searches * PER_SEARCH;
+  const forTokens =
+    usage.input_tokens * price.input +
+    cached * price.cacheWrite +
+    reread * price.cacheRead +
+    written * price.output;
+  return {
+    usd: forTokens / 1_000_000 + searches * PER_SEARCH,
+    searches,
+    tokens: { read: usage.input_tokens + cached, reread, written },
+  };
 }

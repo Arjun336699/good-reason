@@ -1,4 +1,5 @@
 import type { ProofPoint } from "@/playbook/types";
+import type { Cost } from "./cost";
 
 /**
  * The words this app thinks in. Shared by the process, the database and the screens,
@@ -236,7 +237,9 @@ export type EventBody =
       reason: string | null;
     }
   | { kind: "failed"; message: string }
-  | { kind: "retry" };
+  | { kind: "retry" }
+  /** What one question to Claude came to. */
+  | { kind: "cost"; cost: Cost };
 
 export type RunEvent = {
   seq: number;

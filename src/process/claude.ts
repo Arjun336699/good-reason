@@ -7,7 +7,7 @@ import type {
   BetaToolUnion,
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import type { z } from "zod";
-import { costOf } from "./cost";
+import { type Cost, costOf, NOTHING, plus } from "./cost";
 import { completeItems } from "./partial-json";
 import { plainText } from "./rules/text";
 
@@ -52,14 +52,14 @@ export type Answer<T> = {
   value: T;
   pages: Page[];
   hits: Hit[];
-  costUsd: number;
+  cost: Cost;
 };
 
 /** A problem the rep should read, in plain words. */
 export class ClaudeProblem extends Error {
   constructor(
     message: string,
-    readonly costUsd = 0,
+    readonly cost = NOTHING,
     readonly worthRetrying = false,
   ) {
     super(message);
@@ -82,13 +82,13 @@ let client: Anthropic | undefined;
 export async function ask<Schema extends z.ZodType>(
   question: Question<Schema>,
 ): Promise<Answer<z.infer<Schema>>> {
-  let spent = 0;
+  let spent = NOTHING;
   // The rare answer that never fits the schema, or runs out of room, is worth one more try.
   for (let attempt = 1; ; attempt++) {
     const answer = await askOnce(question);
-    spent += answer.costUsd;
+    spent = plus(spent, answer.cost);
     if (answer.value !== undefined) {
-      return { ...answer, value: answer.value, costUsd: spent };
+      return { ...answer, value: answer.value, cost: spent };
     }
     if (attempt === 2) {
       throw new ClaudeProblem(
@@ -114,7 +114,7 @@ async function askOnce<Schema extends z.ZodType>(
   const messages: BetaMessageParam[] = [
     { role: "user", content: question.prompt },
   ];
-  let costUsd = 0;
+  let cost = NOTHING;
   let container: string | undefined;
 
   try {
@@ -160,7 +160,7 @@ async function askOnce<Schema extends z.ZodType>(
       }
 
       const message = await stream.finalMessage();
-      costUsd += costOf(message.model, message.usage);
+      cost = plus(cost, costOf(message.model, message.usage));
 
       if (message.stop_reason === "pause_turn") {
         messages.push({ role: "assistant", content: message.content });
@@ -170,18 +170,18 @@ async function askOnce<Schema extends z.ZodType>(
       if (message.stop_reason === "refusal") {
         throw new ClaudeProblem(
           "Claude declined to research this prospect.",
-          costUsd,
+          cost,
         );
       }
       const value =
         message.stop_reason === "end_turn"
           ? readAnswer(message, question.schema)
           : undefined;
-      return { value, pages, hits, costUsd };
+      return { value, pages, hits, cost };
     }
-    return { pages, hits, costUsd };
+    return { pages, hits, cost };
   } catch (error) {
-    throw explain(error, costUsd);
+    throw explain(error, cost);
   }
 }
 
@@ -297,9 +297,9 @@ function readAnswer<Schema extends z.ZodType>(
  * What a rep should read when no answer comes. This goes by the kind of error, not only by
  * its HTTP status, because an answer that is already coming in can still break off.
  */
-function explain(error: unknown, costUsd: number): Error {
+function explain(error: unknown, cost: Cost): Error {
   const problem = (text: string, worthRetrying = false) =>
-    new ClaudeProblem(text, costUsd, worthRetrying);
+    new ClaudeProblem(text, cost, worthRetrying);
 
   if (error instanceof ClaudeProblem) return error;
   if (error instanceof Anthropic.APIUserAbortError) return error;
