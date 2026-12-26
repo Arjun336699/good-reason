@@ -41,6 +41,7 @@ const judged = (
         F1: {
           bad_news: null,
           about: "their_company",
+          when: "today",
           problem_id: "invoices",
           words: null,
           event: null,
@@ -136,6 +137,16 @@ describe("whose story it is", () => {
     expect(judged(pasted, label).ruledOut).toBeNull();
     const named = vague.replace("The company", "Corvane Foods's office");
     expect(judged(finding(named), label).ruledOut).toBeNull();
+  });
+});
+
+it("never picks a story from years ago, however new the interview is", () => {
+  const old = finding("When I joined, we typed in all invoices", "said_it");
+  const label = { words: "invoices", when: "earlier" as const };
+  expect(judged(old, label, { ownWords: true })).toMatchObject({
+    longAgo: true,
+    points: { story: 4, link: 3 },
+    ruledOut: "A story from years ago",
   });
 });
 

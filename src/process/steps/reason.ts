@@ -16,8 +16,8 @@ import type {
   Person,
   Proof,
 } from "../types";
-import { AboutAnswer, origin } from "./news";
-import { jobOf } from "./person";
+import { AboutAnswer, origin, WhenAnswer } from "./news";
+import { hasStarted, jobOf } from "./person";
 
 /**
  * Step 5. Which finding is a good reason to write? Gemini says what each one is about, and
@@ -43,6 +43,7 @@ const Label = z.object({
     .nullable()
     .describe("Set if opening a sales email with this would be in bad taste"),
   about: AboutAnswer,
+  when: WhenAnswer,
   problem_id: z.string(),
   words: z
     .string()
@@ -105,6 +106,7 @@ ${playbook.problems.map((p) => `- ${p.id}: ${p.name}. ${p.signs}`).join("\n")}
 
 How to judge
 - Go by the quote, not by the title. The title was written by someone who wanted it to matter.
+- A new interview can hold an old story. Nobody can write to them today about how things were years ago.
 - "Not confirmed" means that nobody could check those words. Such a finding can't become the reason to write. Judge it all the same, because bad news calls for care.
 - Anything built on someone's bad day is bad news, also when we could help with it. That includes job cuts, lawsuits, breaches, missed results, and trouble with controls or audits.
 - Many findings touch no problem of ours. Saying so is a useful answer.
@@ -125,9 +127,11 @@ export function reasonPrompt(
   proofs: Proof[],
   today: Date,
 ): string {
+  const since =
+    person.since && hasStarted(person, today) ? `, since ${person.since}` : "";
   return `Today is ${today.toISOString().slice(0, 10)}.
 
-Person: ${person.name}, ${jobOf(person, today)}
+Person: ${person.name}, ${jobOf(person, today)}${since}
 
 Findings
 ${findings
@@ -196,6 +200,7 @@ export function judge(
       const about = storyOf(finding, proof, label, who);
       const link = linkOf(finding, label, playbook.problems);
       const offLimits = label.bad_news ?? badNewsIn(`${title}. ${quote}`);
+      const longAgo = label.when === "earlier";
       // Without proof, a finding counts when it's bad news, and for nothing else.
       if (!proof?.ok && !offLimits) return [];
       const points = score(
@@ -208,6 +213,7 @@ export function judge(
         link,
         offLimits,
         saysWho: saysWho(finding, label, about, who),
+        longAgo,
       });
       return [
         {
@@ -216,6 +222,7 @@ export function judge(
           link,
           why: label.why,
           offLimits,
+          ...(longAgo && { longAgo }),
           points,
           ruledOut: proof?.ok ? problem : `${problem}. Nobody could confirm it`,
         },

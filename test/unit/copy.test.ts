@@ -16,7 +16,10 @@ it("does without a page that Gemini gets no answer about", async () => {
   const ask = failing("Gemini is busy right now.", "another_try");
   expect(await copyFrom(page, ask, vi.fn())).toBeNull();
   // First the page itself, then what Google shows of it.
-  expect(ask.mock.calls.map(([{ web }]) => web)).toEqual(["page", "search"]);
+  expect(ask.mock.calls.map(([{ web }]) => web)).toEqual([
+    { page: page.url },
+    "search",
+  ]);
 });
 
 it("passes on what is wrong with the account", async () => {

@@ -95,10 +95,10 @@ ${openings.join("\n")}`;
 const waysTo = (page: ToCopy) =>
   [
     {
-      web: "page",
+      web: { page: page.url },
       patience: 2,
       system: copySystem(
-        "Open it and copy what you are asked for. If it doesn't open, leave everything empty.",
+        "Open it once, and copy what you are asked for. If it doesn't open, leave everything empty.",
         "the page itself",
       ),
       prompt: `Page: ${page.url}
@@ -136,7 +136,7 @@ export async function copyFrom(
 ): Promise<Copied | null> {
   for (const way of waysTo(page)) {
     // Nobody knows the page's own address.
-    if (way.web === "page" && isSearch(page.url)) continue;
+    if (way.web !== "search" && isSearch(page.url)) continue;
     try {
       const { value, searched, opened } = await askGemini({
         ...way,

@@ -45,6 +45,27 @@ describe("a quote counts as proven", () => {
   });
 });
 
+describe("an editor's note in brackets", () => {
+  const page =
+    "We use AI for our NRV [Net Realizable Value reports for our inventory] calculation.";
+
+  it.each([
+    ["may be left out", "We use AI for our NRV calculation"],
+    [
+      "may be copied too",
+      "We use AI for our NRV [Net Realizable Value reports for our inventory] calculation",
+    ],
+  ])("%s", (_, quote) => {
+    expect(quoteIsOnPage(quote, page)).toBe(true);
+  });
+
+  it("is the only thing that may be left out", () => {
+    expect(quoteIsOnPage("We use AI for our calculation", page)).toBe(false);
+    const link = "We use AI for [our NRV](https://a.example/x) calculation.";
+    expect(quoteIsOnPage("We use AI for calculation", link)).toBe(false);
+  });
+});
+
 describe("a quote with a break in it", () => {
   const quote =
     "“We built it ourselves.” “It closes the books in two days,” she said";

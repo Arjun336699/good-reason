@@ -144,7 +144,10 @@ function labels(prompt: string, { reason }: Scenario) {
     words_to_avoid: [],
     ...reason,
     findings: Object.fromEntries(
-      ids.map((id) => [id, reason?.findings[id] ?? NO_PROBLEM_OF_OURS]),
+      ids.map((id) => [
+        id,
+        { when: "today", ...(reason?.findings[id] ?? NO_PROBLEM_OF_OURS) },
+      ]),
     ),
   };
 }
@@ -219,12 +222,13 @@ function open(
 
 /** What the whole page brings up. Most pages here hold no more than Google showed of them. */
 function quotesOf(page: FakePage | undefined) {
-  if (!page) return { quotes: [] };
+  if (!page) return { publisher: "", quotes: [] };
   const [interview] = SCENARIOS.flatMap(
     ({ news }) => news?.answer.said_in_public ?? [],
   ).filter(({ url }) => url === page.url);
   const shown = (interview?.quotes ?? []) as object[];
   return {
+    publisher: page.site,
     quotes: page.quotes ?? shown.map((quote) => ({ ...quote, when: "today" })),
   };
 }

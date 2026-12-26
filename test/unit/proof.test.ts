@@ -154,6 +154,7 @@ describe("a finding that nobody could confirm", () => {
       F1: {
         bad_news: offLimits,
         about: "their_company",
+        when: "today",
         problem_id: "growth",
         words: "1,200 jobs",
         event: "reorganisation",

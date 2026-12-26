@@ -455,7 +455,8 @@ export const SCENARIOS: Scenario[] = [
         said_in_public: [
           {
             url: "https://tessel.example/news/new-cfo",
-            publisher: "Tessel Health",
+            // Gemini mixes up who published what.
+            publisher: "Health Weekly",
             date: day(62),
             quotes: [
               {
@@ -464,6 +465,12 @@ export const SCENARIOS: Scenario[] = [
                 title: "Bringing 40 billing teams together",
                 summary:
                   "He will bring the billing teams of 40 clinics together.",
+              },
+              {
+                quote:
+                  "At Brightline we got the close down from nine days to four",
+                title: "Cut the close from nine days to four",
+                summary: "He cut the close from nine days to four.",
               },
             ],
           },
@@ -477,8 +484,18 @@ export const SCENARIOS: Scenario[] = [
           about: "their_team",
           problem_id: "close",
           words: "close their own books",
-          event: null,
+          event: "reorganisation",
           why: "It's the first thing he said he wants to change in the new job.",
+        },
+        // Only Google's extract has it. Whoever reads the whole page leaves it out.
+        F2: {
+          bad_news: null,
+          about: "their_team",
+          when: "earlier",
+          problem_id: "close",
+          words: "the close",
+          event: null,
+          why: "He has already cut one slow close.",
         },
       },
       words_to_avoid: [],

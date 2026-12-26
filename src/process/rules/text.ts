@@ -95,8 +95,19 @@ function piecesOf(quote: string): { words: string; skips: number }[] {
     .filter(({ words }) => words);
 }
 
-/** True when every word of the quote is on the page, next to each other and in order. */
+/** An editor explains a word, as in "our NRV [net realizable value] calculation". */
+const NOTE = /\[(?=[^[\]]*\p{L})[^[\]]{1,200}\](?!\()/gu;
+
+/**
+ * True when every word of the quote is on the page, next to each other and in order. It may
+ * leave out an editor's notes, because nobody said those.
+ */
 export function quoteIsOnPage(quote: string, page: string): boolean {
+  const [said, shown] = [quote, page].map((text) => text.replace(NOTE, " "));
+  return isWithin(quote, page) || isWithin(said, shown);
+}
+
+function isWithin(quote: string, page: string): boolean {
   const text = ` ${wordsOnly(page)} `;
   const [first, ...rest] = piecesOf(quote);
   if (!first) return false;

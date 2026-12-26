@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_PLAYBOOK } from "@/playbook/default";
 import { workOnDesk } from "@/process/engine";
 import { costsOf, historyOf } from "@/process/history";
 import type { Sentence } from "@/process/types";
 import { buildView } from "@/process/view";
+import { db } from "@/store/db";
 import {
   createRun,
   eventsAfter,
@@ -10,7 +12,12 @@ import {
   loadRun,
   toSummary,
 } from "@/store/runs";
-import { addContact, listContacts } from "@/store/workspace";
+import {
+  addContact,
+  getPlaybook,
+  listContacts,
+  savePlaybook,
+} from "@/store/workspace";
 import { goWrong, requests } from "../fake-gemini/server";
 import { decide, desk, prospect, start, withDesk } from "./setup";
 
@@ -125,9 +132,10 @@ describe("the happy path", () => {
       "draft",
       "cold_read",
     ]);
-    // 12 calls of 9,000 tokens in and 700 out, plus 6 searches.
+    // 11 calls of 9,000 tokens in and 700 out, plus 6 searches. The call whose page doesn't
+    // open ends there, and nobody says what it cost until then.
     const call = (9000 * 0.25 + 700 * 1.5) / 1_000_000;
-    expect(run.costUsd).toBeCloseTo(12 * call + 6 * 0.014, 5);
+    expect(run.costUsd).toBeCloseTo(11 * call + 6 * 0.014, 5);
     const byStep = costsOf(await eventsAfter(id, 0));
     expect(byStep.map(([step]) => step)).toEqual([
       "person",
@@ -192,8 +200,12 @@ describe("edge case: they changed jobs", () => {
       option: "person-0",
       text: "",
     });
-    expect(view.findings.map(({ finding }) => finding.title)).toEqual([
-      "Wants 40 clinics to close their books once",
+    expect(view.findings.map(({ finding }) => finding)).toMatchObject([
+      {
+        title: "Wants 40 clinics to close their books once",
+        // The page itself says whose site it is on.
+        publisher: "Tessel Health",
+      },
     ]);
   });
 
@@ -555,6 +567,25 @@ it("gives the desk the same summary as the run page", async () => {
   const [row] = await listRuns(desk);
   expect(row).toEqual(toSummary(run));
   expect(row.points).toBe(10);
+});
+
+it("goes by the app's playbook until somebody edits it", async () => {
+  const stored = async () => {
+    const rows = await (await db()).query<{ playbook: unknown }>(
+      "select playbook from workspace where id = $1",
+      [desk],
+    );
+    return rows[0].playbook;
+  };
+  expect(await stored()).toBeNull();
+
+  const edited = { ...DEFAULT_PLAYBOOK, whatWeDo: "We bake bread." };
+  await savePlaybook(desk, edited);
+  expect(await getPlaybook(desk)).toEqual(edited);
+
+  await savePlaybook(desk, null);
+  expect(await stored()).toBeNull();
+  expect(await getPlaybook(desk)).toEqual(DEFAULT_PLAYBOOK);
 });
 
 it("adds the approved note to our records", async () => {

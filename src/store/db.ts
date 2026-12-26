@@ -31,9 +31,13 @@ select pg_advisory_xact_lock(7203);
 
 create table if not exists workspace (
   id text primary key,
+  -- The json null until somebody edits it. Until then, the playbook in the code counts.
   playbook jsonb not null,
   created_at timestamptz not null default now()
 );
+-- Every desk used to get a copy. This takes back the ones that nobody has edited.
+update workspace set playbook = 'null'
+ where md5(playbook::text) = '1b32461d6fc11848d535ed9609d33b4e';
 
 create table if not exists contact (
   id text primary key,

@@ -11,9 +11,9 @@ import { newId } from "./ids";
 export async function openWorkspace(id: string): Promise<void> {
   const database = await db();
   const made = await database.query(
-    `insert into workspace (id, playbook) values ($1, $2)
+    `insert into workspace (id, playbook) values ($1, 'null')
      on conflict (id) do nothing returning id`,
-    [id, toJson(DEFAULT_PLAYBOOK)],
+    [id],
   );
   if (made.length === 0) return;
   for (const contact of defaultContacts(new Date()))
@@ -21,16 +21,17 @@ export async function openWorkspace(id: string): Promise<void> {
 }
 
 export async function getPlaybook(workspaceId: string): Promise<Playbook> {
-  const rows = await (await db()).query<{ playbook: Playbook }>(
+  const rows = await (await db()).query<{ playbook: Playbook | null }>(
     "select playbook from workspace where id = $1",
     [workspaceId],
   );
   return rows[0]?.playbook ?? DEFAULT_PLAYBOOK;
 }
 
+/** Null goes back to the playbook that the app came with. */
 export async function savePlaybook(
   workspaceId: string,
-  playbook: Playbook,
+  playbook: Playbook | null,
 ): Promise<void> {
   await (await db()).query("update workspace set playbook = $2 where id = $1", [
     workspaceId,
