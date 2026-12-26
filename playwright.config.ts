@@ -4,8 +4,9 @@ import { defineConfig, devices } from "@playwright/test";
  * Clicks through the built app. Claude is played by test/fake-claude, so these tests cost
  * nothing and always see the same news. Run `npm run build` first.
  */
-const APP = "http://localhost:3210";
-const CLAUDE = "http://localhost:4210";
+const PORT = Number(process.env.E2E_PORT ?? 3210);
+const CLAUDE_PORT = PORT + 1000;
+const APP = `http://localhost:${PORT}`;
 
 export default defineConfig({
   testDir: "test/e2e",
@@ -29,15 +30,15 @@ export default defineConfig({
   webServer: [
     {
       command: "node test/fake-claude/server.ts",
-      port: 4210,
-      env: { FAKE_PORT: "4210", FAKE_DELAY_MS: "20" },
+      port: CLAUDE_PORT,
+      env: { FAKE_PORT: String(CLAUDE_PORT), FAKE_DELAY_MS: "20" },
     },
     {
-      command: "npx next start -p 3210",
+      command: `npx next start -p ${PORT}`,
       url: APP,
       env: {
         ANTHROPIC_API_KEY: "test-key",
-        ANTHROPIC_BASE_URL: CLAUDE,
+        ANTHROPIC_BASE_URL: `http://localhost:${CLAUDE_PORT}`,
         DAILY_BUDGET_USD: "1000",
         LOCAL_DATABASE_DIR: "memory://",
         DATABASE_URL: "",
