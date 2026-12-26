@@ -81,7 +81,7 @@ export function RunScreen({
             <StepsInShort steps={view.steps} live={!run.replaying} />
           </div>
         </section>
-        {(hasEvidence(view) || !view.stop) && (
+        {(hasEvidence(view) || !outcomeFirst) && (
           <section
             aria-label="What it found"
             className={outcomeFirst ? "max-md:order-2" : ""}

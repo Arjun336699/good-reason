@@ -77,9 +77,9 @@ export function Evidence({ view, notes, lit, onUse }: Props) {
   );
 }
 
-/** Nothing to show in the middle, because the process stopped before it looked anything up. */
+/** False when there is nothing for the middle column, such as a stop at the first step. */
 export const hasEvidence = (view: RunView) =>
-  view.activity.length > 0 || view.findings.length > 0;
+  view.activity.length > 0 || view.findings.length > 0 || view.traps.length > 0;
 
 const isOut = ({ state }: FindingView) =>
   state === "ruled_out" || state === "dropped";

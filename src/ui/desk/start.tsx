@@ -3,7 +3,7 @@
 import { Paperclip } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { EXAMPLES } from "@/playbook/examples";
 import { MOST_AT_ONCE } from "@/process/limits";
@@ -34,6 +34,14 @@ export function Start({ asked, canStart, isNew, onStarted }: Props) {
   const [list, setList] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+
+  // On a slow connection, someone may type before the page is awake. Keep what they typed.
+  useLayoutEffect(() => {
+    const fields = form.current?.querySelector("form");
+    if (!fields) return;
+    const typed = Object.fromEntries(new FormData(fields));
+    setOne((one) => ({ ...one, ...typed }));
+  }, []);
 
   const start = async (prospects: Prospect[]) => {
     setBusy(true);
@@ -195,6 +203,7 @@ function One({
         <Field label="Name">
           <input
             className={inputClass}
+            name="name"
             value={value.name}
             required
             maxLength={120}
@@ -211,6 +220,7 @@ function One({
         <Field label="Company">
           <input
             className={inputClass}
+            name="company"
             value={value.company}
             maxLength={160}
             autoComplete="off"
@@ -220,6 +230,7 @@ function One({
         <Field label="Role" hint="if you know it">
           <input
             className={inputClass}
+            name="role"
             value={value.role}
             maxLength={160}
             autoComplete="off"

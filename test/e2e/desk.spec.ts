@@ -139,6 +139,22 @@ test("a link can bring a prospect along", async ({ page }) => {
   );
 });
 
+test("what you type before the page is awake is kept", async ({ page }) => {
+  await page.route("**/_next/static/**/*.js", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await route.continue().catch(() => {});
+  });
+  await page.goto("/", { waitUntil: "commit" });
+  await page.getByLabel("Name").fill("Dana Whitlock");
+  await page.getByLabel("Company").fill("Corvane Foods");
+
+  const go = page.getByRole("button", { name: "Find a good reason" });
+  await expect(go).toBeDisabled();
+  await expect(go).toBeEnabled();
+  await expect(page.getByLabel("Name")).toHaveValue("Dana Whitlock");
+  await expect(page.getByLabel("Company")).toHaveValue("Corvane Foods");
+});
+
 test("others may look at a run, but not decide", async ({ page, browser }) => {
   await start(page, "Dana Whitlock", "Corvane Foods");
   await expect(button(page, "Approve")).toBeEnabled();
