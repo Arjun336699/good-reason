@@ -443,7 +443,7 @@ async function reason(work: Work): Promise<Result> {
   if (proven.length > 0) {
     ({ value: answer } = await work.ask({
       system: reasonSystem(playbook),
-      prompt: reasonPrompt(who, proven),
+      prompt: reasonPrompt(who, proven, today),
       schema: ReasonAnswer,
       effort: "medium",
     }));

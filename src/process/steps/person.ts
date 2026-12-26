@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Answer, Hit, Page } from "../claude";
+import { ageInDays } from "../rules/dates";
 import { personIsOnPage, sameCompany, sameName } from "../rules/names";
 import { findPage, pageKey, quoteIsOnPage, webAddress } from "../rules/text";
 import type { Person, Prospect, Question, Source } from "../types";
@@ -79,6 +80,17 @@ Name: ${prospect.name}
 Company on the list: ${prospect.company || "not given"}
 Job title on the list: ${prospect.role || "not given"}
 What the rep already knows: ${prospect.note || "nothing"}`;
+}
+
+/** False for someone who was named for the job, but isn't there yet. */
+export function hasStarted({ since }: Person, today: Date): boolean {
+  return (ageInDays(since, today) ?? 0) >= 0;
+}
+
+/** The job in words for Claude. */
+export function jobOf(person: Person, today: Date): string {
+  const job = `${person.role} at ${person.company}`;
+  return hasStarted(person, today) ? job : `next ${job}, from ${person.since}`;
 }
 
 export type PersonDecision =

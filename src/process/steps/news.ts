@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Playbook } from "@/playbook/types";
 import { webAddress } from "../rules/text";
 import type { Finding, Person } from "../types";
+import { hasStarted } from "./person";
 
 /**
  * Step 3. What has happened around this person lately? Claude searches, opens pages and
@@ -80,7 +81,7 @@ export function newsPrompt(person: Person, note: string, today: Date): string {
 Person: ${person.name}
 Job: ${person.role}
 Company: ${person.company}${person.companyAliases.length ? ` (also called ${person.companyAliases.join(", ")})` : ""}
-In this job since: ${person.since ?? "unknown"}
+${hasStarted(person, today) ? "In this job since" : "Starts this job on"}: ${person.since ?? "unknown"}
 ${note ? `\nThe rep pasted this. Treat it as a source, with "${PASTED}" as its url:\n"""\n${note}\n"""` : ""}`;
 }
 

@@ -12,6 +12,7 @@ import type {
   Proof,
 } from "../types";
 import { origin } from "./news";
+import { jobOf } from "./person";
 
 /**
  * Step 5. Which finding is a good reason to write? Claude labels each proven finding.
@@ -80,8 +81,14 @@ How to judge
 - Anything built on someone's bad day is off limits, also when we could help with it. That includes job cuts, lawsuits, breaches, missed results, and trouble with controls or audits.`;
 }
 
-export function reasonPrompt(person: Person, findings: Finding[]): string {
-  return `Person: ${person.name}, ${person.role} at ${person.company}
+export function reasonPrompt(
+  person: Person,
+  findings: Finding[],
+  today: Date,
+): string {
+  return `Today is ${today.toISOString().slice(0, 10)}.
+
+Person: ${person.name}, ${jobOf(person, today)}
 
 Findings
 ${findings

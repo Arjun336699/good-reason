@@ -13,6 +13,7 @@ import type {
   Sentence,
 } from "../types";
 import { origin } from "./news";
+import { hasStarted, jobOf } from "./person";
 
 /**
  * Step 6. The draft. One Claude call writes it, code checks it, and a second call reads
@@ -89,7 +90,10 @@ export function draftPrompt(
   );
   const parts = [
     `Today is ${today.toISOString().slice(0, 10)}.`,
-    `To: ${person.name}, ${person.role} at ${person.company}`,
+    `To: ${person.name}, ${jobOf(person, today)}`,
+    hasStarted(person, today)
+      ? ""
+      : "They aren't in that job yet. Write about what is ahead of them, not about what they do there today.",
     `The reason to write\n${describe(reason, today)}\nWhy it matters to them: ${judgement.why}`,
     problem ? `The problem it touches: ${problem.name}` : "",
     others.length
@@ -220,7 +224,7 @@ export function coldReadPrompt(
     const source = sources.get(s.source ?? "");
     return source ? [`- "${s.text}" rests on ${source}`] : [];
   });
-  return `You are ${person.name}, ${person.role} at ${person.company}.
+  return `You are ${person.name}, ${jobOf(person, today)}.
 
 Subject: ${draft.subject}
 

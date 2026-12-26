@@ -14,7 +14,7 @@ import { useState } from "react";
 import { hostOf, linkToQuote } from "@/process/rules/text";
 import { isGoing, type Person, type RunSummary } from "@/process/types";
 import type { RunForScreen } from "@/server/run-for-screen";
-import { day, duration, money } from "../format";
+import { day, duration, isDue, money } from "../format";
 import { Button } from "../kit";
 import { Evidence, hasEvidence, PageLink } from "./evidence";
 import { History } from "./history";
@@ -148,7 +148,7 @@ function Confirmed({ person }: { person: Person }) {
     <>
       <span>
         {[role, company].filter(Boolean).join(", ")}
-        {since && ` since ${day(since)}`}
+        {since && ` ${isDue(since) ? "since" : "from"} ${day(since)}`}
       </span>
       {source && (
         <span className="flex items-baseline gap-1 text-small text-ink-3">
