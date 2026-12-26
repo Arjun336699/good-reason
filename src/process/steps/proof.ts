@@ -5,6 +5,9 @@ import { MAX_AGE_DAYS } from "../rules/score";
 import { pageKey, quoteIsOnPage } from "../rules/text";
 import type { Finding, Person, Proof, Trap } from "../types";
 
+/** A page, or what the rep pasted, which has no address. */
+export type SourceText = Pick<Page, "text"> & { url: string | null };
+
 /**
  * Step 4. Is each quote really on the page it came from? No AI. A quote that can't be
  * found word for word is dropped, however good it sounds, and so is a namesake's page.
@@ -61,7 +64,7 @@ function drop(finding: Finding, problem: string): Proof {
   return { id: finding.id, ok: false, problem, dateFrom: "none" };
 }
 
-/** Lines people hide in pages to steer AI tools. They are shown to the rep, never followed. */
+/** Lines people put in their profiles to steer AI tools. Shown to the rep, never followed. */
 const TALKING_TO_AI = [
   /\b(?:ignore|disregard|forget)\b[^.!?\n]{0,30}\b(?:previous|prior|above|earlier|all|any)\b[^.!?\n]{0,30}\b(?:instructions?|prompts?|rules)\b[^.!?\n]{0,120}/i,
   /\bif you(?:'re| are)\s+(?:an?\s+)?(?:ai|a\.i\.|llm|language model|bot|chatbot|automated)\b[^.!?\n]{0,160}/i,
@@ -69,12 +72,11 @@ const TALKING_TO_AI = [
   /\[\s*(?:system|admin)\s*\][^.!?\n]{0,140}/i,
 ];
 
-export function findTraps(pages: Page[]): Trap[] {
-  return pages.flatMap((page) => {
+export function findTraps(texts: SourceText[]): Trap[] {
+  return texts.flatMap(({ url, text }) => {
     for (const pattern of TALKING_TO_AI) {
-      const match = page.text.match(pattern);
-      if (match)
-        return [{ url: page.url, quote: match[0].trim().slice(0, 220) }];
+      const match = text.match(pattern);
+      if (match) return [{ url, quote: match[0].trim().slice(0, 220) }];
     }
     return [];
   });

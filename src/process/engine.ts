@@ -41,6 +41,7 @@ import {
   NewsAnswer,
   newsPrompt,
   newsSystem,
+  PASTED,
   pastedOnlyPrompt,
   toFinding,
 } from "./steps/news";
@@ -50,7 +51,7 @@ import {
   personPrompt,
   personSystem,
 } from "./steps/person";
-import { findTraps, prove } from "./steps/proof";
+import { findTraps, prove, type SourceText } from "./steps/proof";
 import {
   explainNoDraft,
   findCaution,
@@ -364,7 +365,7 @@ async function news(work: Work): Promise<Result> {
     prove(finding, who, { ...answer, note: prospect.note }, today),
   );
   for (const proof of proofs) log.add("proof", { kind: "proof", proof });
-  const traps = allTraps(answer);
+  const traps = allTraps(answer, prospect.note);
   for (const trap of traps) log.add("proof", { kind: "trap", trap });
   const proven = proofs.filter((p) => p.ok).length;
   log.add("proof", {
@@ -386,16 +387,20 @@ async function news(work: Work): Promise<Result> {
   };
 }
 
-/** Lines for AI tools that either the code or Claude spotted, one per page. */
-function allTraps({ value, pages }: Answer<NewsAnswer>): Trap[] {
-  const reported = value.text_for_ai.filter(({ url, quote }) =>
-    pages.some((page) => page.url === url && quoteIsOnPage(quote, page.text)),
-  );
-  const byPage = new Map<string, Trap>();
-  for (const trap of [...findTraps(pages), ...reported]) {
-    if (!byPage.has(trap.url)) byPage.set(trap.url, trap);
+/** Lines for AI tools that either the code or Claude spotted, one for each text. */
+function allTraps({ value, pages }: Answer<NewsAnswer>, note: string): Trap[] {
+  const texts: SourceText[] = [...pages, { url: null, text: note }];
+  const reported = value.text_for_ai.flatMap(({ url, quote }) => {
+    const text = texts.find((t) => (t.url ?? PASTED) === url);
+    return text && quoteIsOnPage(quote, text.text)
+      ? [{ url: text.url, quote }]
+      : [];
+  });
+  const byText = new Map<string | null, Trap>();
+  for (const trap of [...findTraps(texts), ...reported]) {
+    if (!byText.has(trap.url)) byText.set(trap.url, trap);
   }
-  return [...byPage.values()];
+  return [...byText.values()];
 }
 
 // 5. The reason

@@ -207,7 +207,10 @@ function apply(view: Building, { step, at, body }: RunEvent): void {
       view.caution = body.caution;
       break;
     case "trap":
-      view.traps.push(body.trap);
+      view.traps = [
+        ...view.traps.filter((trap) => trap.url !== body.trap.url),
+        body.trap,
+      ];
       break;
     case "writing":
       view.writing = { attempt: body.attempt, problems: body.problems };

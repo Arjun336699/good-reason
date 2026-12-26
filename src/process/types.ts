@@ -120,8 +120,8 @@ export type Caution = {
   avoid: string[];
 };
 
-/** Text on a page that was written for AI tools, not for people. */
-export type Trap = { url: string; quote: string };
+/** Words for AI tools, on a page or, without a url, in what the rep pasted. */
+export type Trap = { url: string | null; quote: string };
 
 export type Sentence = {
   text: string;

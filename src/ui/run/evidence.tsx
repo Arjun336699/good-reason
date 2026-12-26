@@ -146,7 +146,8 @@ function TrapNote({ trap }: { trap: Trap }) {
       <ShieldAlert aria-hidden className="mt-0.5 size-5 shrink-0 text-stop" />
       <div className="min-w-0">
         <p className="font-medium">
-          {hostOf(trap.url)} talks to AI tools. That part was ignored.
+          {trap.url ? hostOf(trap.url) : "The pasted text"} talks to AI tools.
+          That part was ignored.
         </p>
         <p className="mt-1 font-quote text-lead text-ink-2">“{trap.quote}”</p>
       </div>

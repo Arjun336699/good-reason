@@ -33,7 +33,11 @@ const claude = (what: string, url?: string | null): Line => ({
   what,
   url,
 });
-const code = (what: string, url?: string): Line => ({ who: "Code", what, url });
+const code = (what: string, url?: string | null): Line => ({
+  who: "Code",
+  what,
+  url,
+});
 const you = (what: string): Line => ({ who: "You", what });
 
 function describe(
@@ -79,11 +83,13 @@ function describe(
           : `Dropped ${title(id)}. ${problem}`,
       );
     }
-    case "trap":
+    case "trap": {
+      const { url } = body.trap;
       return code(
-        `Ignored a line for AI tools on ${hostOf(body.trap.url)}`,
-        body.trap.url,
+        `Ignored a line for AI tools ${url ? `on ${hostOf(url)}` : "in the pasted text"}`,
+        url,
       );
+    }
     case "judged": {
       const { id, points, ruledOut } = body.judgement;
       return code(
