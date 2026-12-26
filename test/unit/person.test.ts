@@ -7,9 +7,10 @@ import { decidePerson, jobOf } from "@/process/steps/person";
 const TODAY = new Date("2026-12-26T09:00:00Z");
 const URL = "https://harrow.example/news/cfo";
 
-describe("someone who is about to change jobs", () => {
-  const decision = decidePerson(
-    { name: "Nadia Brandt", company: "Harrow Mills", role: "CFO", note: "" },
+/** Claude found her at Harrow Mills, and read that she gets a new job there or elsewhere. */
+const withNewJob = (to_role: string, to_company: string) =>
+  decidePerson(
+    { name: "Nadia Brandt", company: "Harrow Mills", role: "", note: "" },
     {
       value: {
         people: [
@@ -30,26 +31,28 @@ describe("someone who is about to change jobs", () => {
           status: "will_move",
           from_role: "Chief Financial Officer",
           from_company: "Harrow Mills",
-          to_role: "Chief Financial Officer",
-          to_company: "The Quillon Company",
+          to_role,
+          to_company,
           date: "2027-04-02",
           url: URL,
-          quote: "Brandt will join Quillon on April 2, 2027",
+          quote: "Brandt starts in the new job on April 2, 2027",
           successor: { name: "Ola Stein", role: "Chief Financial Officer" },
         },
         is_private_person: false,
       },
-      pages: [
-        {
-          url: URL,
-          askedFor: URL,
-          title: "Harrow Mills names a new CFO",
-          text: "Nadia Brandt will join Quillon on April 2, 2027.",
-        },
-      ],
+      pages: [],
       hits: [],
     },
   );
+
+it("doesn't ask about a new job at the same company", () => {
+  const decision = withNewJob("Chief Executive Officer", "Harrow Mills Inc.");
+  expect(decision.question).toBeNull();
+  expect(decision.person).toMatchObject({ role: "Chief Financial Officer" });
+});
+
+describe("someone who is about to change jobs", () => {
+  const decision = withNewJob("Chief Financial Officer", "The Quillon Company");
 
   it("is a question for the rep", () => {
     expect(decision.question).toMatchObject({
