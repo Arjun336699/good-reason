@@ -112,9 +112,10 @@ export function decidePerson(
   );
   const { move } = value;
   // A new job at the same company is no reason to ask. The email still finds them there.
-  const stays = sameCompany(move?.to_company ?? "", prospect.company);
+  const leaves =
+    prospect.company && !sameCompany(prospect.company, move?.to_company ?? "");
 
-  if (move && !stays && (prospect.company || move.status === "has_died")) {
+  if (move && (leaves || move.status === "has_died")) {
     const mover =
       people.find((p) => sameName(p.name, prospect.name)) ?? people[0];
     return askAboutMove(prospect, move, mover, pages, hits);

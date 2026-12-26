@@ -2,13 +2,15 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_PLAYBOOK } from "@/playbook/default";
 import { draftPrompt } from "@/process/steps/draft";
 import { newsPrompt } from "@/process/steps/news";
-import { decidePerson, jobOf } from "@/process/steps/person";
+import { decidePerson, jobOf, type PersonAnswer } from "@/process/steps/person";
 
 const TODAY = new Date("2026-12-26T09:00:00Z");
 const URL = "https://harrow.example/news/cfo";
 
-/** Claude found her at Harrow Mills, and read that she gets a new job there or elsewhere. */
-const withNewJob = (to_role: string, to_company: string) =>
+type Move = NonNullable<PersonAnswer["move"]>;
+
+/** Claude found her at Harrow Mills, and read what comes next for her. */
+const whatNext = (next: Pick<Move, "status" | "to_role" | "to_company">) =>
   decidePerson(
     { name: "Nadia Brandt", company: "Harrow Mills", role: "", note: "" },
     {
@@ -28,11 +30,9 @@ const withNewJob = (to_role: string, to_company: string) =>
           },
         ],
         move: {
-          status: "will_move",
+          ...next,
           from_role: "Chief Financial Officer",
           from_company: "Harrow Mills",
-          to_role,
-          to_company,
           date: "2027-04-02",
           url: URL,
           quote: "Brandt starts in the new job on April 2, 2027",
@@ -46,13 +46,34 @@ const withNewJob = (to_role: string, to_company: string) =>
   );
 
 it("doesn't ask about a new job at the same company", () => {
-  const decision = withNewJob("Chief Executive Officer", "Harrow Mills Inc.");
+  const decision = whatNext({
+    status: "will_move",
+    to_role: "Chief Executive Officer",
+    to_company: "Harrow Mills Inc.",
+  });
   expect(decision.question).toBeNull();
   expect(decision.person).toMatchObject({ role: "Chief Financial Officer" });
 });
 
+it("always says when someone has died, whatever else Claude filled in", () => {
+  const decision = whatNext({
+    status: "has_died",
+    to_role: "Chief Financial Officer",
+    to_company: "Harrow Mills",
+  });
+  expect(decision.question?.title).toBe("Nadia Brandt has died");
+  expect(decision.question?.options.map((option) => option.id)).toEqual([
+    "successor",
+    "drop",
+  ]);
+});
+
 describe("someone who is about to change jobs", () => {
-  const decision = withNewJob("Chief Financial Officer", "The Quillon Company");
+  const decision = whatNext({
+    status: "will_move",
+    to_role: "Chief Financial Officer",
+    to_company: "The Quillon Company",
+  });
 
   it("is a question for the rep", () => {
     expect(decision.question).toMatchObject({
