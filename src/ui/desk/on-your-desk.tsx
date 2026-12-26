@@ -10,6 +10,7 @@ import {
   type RunSummary,
   STEPS,
 } from "@/process/types";
+import { count } from "../format";
 import { Spinner } from "../kit";
 import { STEP_AT_WORK } from "../words";
 import { Ago, Who } from "./who";
@@ -32,7 +33,9 @@ export function OnYourDesk({ runs }: { runs: RunSummary[] }) {
         <h2 className="text-title font-semibold">
           {waiting.length > 0
             ? `${waiting.length} waiting for you`
-            : "Nothing is waiting for you"}
+            : going.length > 0
+              ? `Looking into ${count(going.length, "prospect")}`
+              : "Nothing is waiting for you"}
         </h2>
         {drafts > 1 && (
           <p className="text-small text-ink-2">Strongest reason first</p>

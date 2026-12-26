@@ -57,7 +57,7 @@ On Vercel: import the repository, add a Neon database under Storage, add the key
 - **The rep brings a name, and a company or a job.** That is what a prospect list has.
 - **Our records stand in for a CRM.** It is a short list in the app that answers the questions a CRM would: may we write to them, and does somebody already do so? The sample records are made up.
 - **A no counts for good**, also after a change of job.
-- **LinkedIn stays closed.** Reading it by program breaks its rules, so the rep pastes what they see there. Pasted text goes through the same steps, and the screen says that nobody checked where it came from.
+- **LinkedIn stays closed.** Reading it by program breaks its rules, so the rep pastes what they see there. Pasted text goes through the same steps, and is marked as pasted.
 - **What someone said beats what happened to their company.** The points for that are a judgement, not a measurement. They sit in one table, `src/process/rules/score.ts`, ready to be tuned when there are replies to learn from.
 - **News older than 12 months is not a reason to write.** Bad news never is.
 - **A person sends the email**, from their own mail app.
