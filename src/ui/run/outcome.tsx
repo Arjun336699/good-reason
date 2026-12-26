@@ -2,7 +2,7 @@
 
 import { ArrowRight, ArrowUpRight, CalendarClock } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { hostOf, linkToQuote } from "@/process/rules/text";
+import { linkToQuote, siteOf } from "@/process/rules/text";
 import type { NoDraft, Question, Stop } from "@/process/types";
 import { day, isDue } from "../format";
 import { Button, inputClass, Problem } from "../kit";
@@ -55,7 +55,7 @@ export function QuestionCard({
               rel="noreferrer"
               className="inline-flex items-center gap-0.5 text-you hover:underline"
             >
-              {hostOf(source.url)}
+              {siteOf(source.url, source.site)}
               <ArrowUpRight aria-hidden className="size-3.5" />
             </a>
           </figcaption>
@@ -88,8 +88,8 @@ export function QuestionCard({
                 href={option.url}
                 target="_blank"
                 rel="noreferrer"
-                title={hostOf(option.url)}
-                aria-label={`Look at ${hostOf(option.url)}`}
+                title={siteOf(option.url, option.site)}
+                aria-label={`Look at ${siteOf(option.url, option.site)}`}
                 className="grid w-11 shrink-0 place-items-center rounded-control text-you hover:bg-you-soft"
               >
                 <ArrowUpRight aria-hidden className="size-4" />

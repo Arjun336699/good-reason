@@ -15,8 +15,8 @@ export const STEP_NAMES: Record<Step, string> = {
 export const STEP_AT_WORK: Record<Step, string> = {
   records: "Checking if we may write…",
   person: "Finding out who this is…",
-  news: "Reading what's out there…",
-  proof: "Opening each page again, to compare the words…",
+  news: "Searching for what's new…",
+  proof: "Opening each page, to compare the words…",
   reason: "Choosing the best reason…",
   draft: "Writing…",
   review: "Waiting for you",

@@ -32,7 +32,10 @@ const finding: Finding = {
   date: "2026-12-17",
 };
 /** What a second reading copied from the page. */
-const COPIED = `Shops in trouble\nDec. 17, 2026\n${finding.quote} by spring`;
+const COPIED = {
+  text: `Shops in trouble\nDec. 17, 2026\n${finding.quote} by spring`,
+  fromGoogle: false,
+};
 
 describe("a finding counts as proven", () => {
   it("when a second reading has the same words, name and date", () => {
@@ -44,8 +47,19 @@ describe("a finding counts as proven", () => {
     });
   });
 
+  it("when only Google shows the words, and then the rep can see that", () => {
+    const copied = { ...COPIED, fromGoogle: true };
+    expect(prove(finding, person, copied, TODAY)).toMatchObject({
+      ok: true,
+      fromGoogle: true,
+    });
+  });
+
   it("but not its date, when only the first reading has it", () => {
-    const copied = COPIED.replace("Dec. 17, 2026", "");
+    const copied = {
+      ...COPIED,
+      text: COPIED.text.replace("Dec. 17, 2026", ""),
+    };
     expect(prove(finding, person, copied, TODAY).dateFrom).toBe("none");
     const url = "https://news.example/2026/12/17/northgate-jobs";
     expect(prove({ ...finding, url }, person, copied, TODAY).dateFrom).toBe(
@@ -82,20 +96,25 @@ describe("a finding is dropped for good", () => {
 });
 
 describe("a finding that nobody could confirm", () => {
-  const label = (offLimits: OffLimits | null): ReasonAnswer => ({
-    findings: [
-      {
-        id: "F1",
+  const answer = (offLimits: OffLimits | null): ReasonAnswer => ({
+    findings: {
+      F1: {
+        bad_news: offLimits,
         about: "their_company",
         problem_id: "growth",
-        link: "names_it",
+        words: "1,200 jobs",
+        event: "reorganisation",
         why: "",
-        off_limits: offLimits,
       },
-    ],
+    },
     words_to_avoid: [],
   });
-  const look = (copied: string | null, answer: ReasonAnswer) => {
+  const look = (
+    finding: Finding,
+    text: string | null,
+    answer: ReasonAnswer,
+  ) => {
+    const copied = text === null ? null : { text, fromGoogle: false };
     const proof = prove(finding, person, copied, TODAY);
     const findings = worthJudging([finding], [proof]);
     return { findings, judgements: judge(findings, [proof], answer, TODAY) };
@@ -107,11 +126,11 @@ describe("a finding that nobody could confirm", () => {
       "its words aren't on the page",
       "Subscribe to read about Northgate Retail",
     ],
-  ])("still leads to a warning when it's bad news and %s", (_, copied) => {
-    const answer = label("job_cuts");
-    const { findings, judgements } = look(copied, answer);
+  ])("still leads to a warning when it's bad news and %s", (_, text) => {
+    const labels = answer("job_cuts");
+    const { findings, judgements } = look(finding, text, labels);
     expect(pickReason(judgements)).toBeNull();
-    const caution = findCaution(findings, judgements, answer, TODAY);
+    const caution = findCaution(findings, judgements, labels, TODAY);
     expect(caution?.news).toEqual([
       { findingId: "F1", what: "Cutting 1,200 jobs", date: "2026-12-17" },
     ]);
@@ -120,6 +139,11 @@ describe("a finding that nobody could confirm", () => {
   });
 
   it("never gives a reason to write, however good it sounds", () => {
-    expect(look(null, label(null)).judgements).toEqual([]);
+    const good = {
+      ...finding,
+      title: "A new site",
+      quote: "Northgate Retail opens a site in Leeds",
+    };
+    expect(look(good, null, answer(null)).judgements).toEqual([]);
   });
 });

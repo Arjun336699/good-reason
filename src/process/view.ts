@@ -1,4 +1,5 @@
 import { byStrength } from "./rules/score";
+import { siteOf } from "./rules/text";
 import {
   type Caution,
   type Draft,
@@ -35,6 +36,8 @@ export type StepView = {
   id: Step;
   state: StepState;
   result: string | null;
+  /** What just went wrong, while the same question is being asked again. */
+  trouble: string | null;
   startedAt: string | null;
   tookMs: number | null;
 };
@@ -112,6 +115,7 @@ export function buildView(events: RunEvent[]): RunView {
       id,
       state: "waiting",
       result: null,
+      trouble: null,
       startedAt: null,
       tookMs: null,
     })),
@@ -154,6 +158,7 @@ export function buildView(events: RunEvent[]): RunView {
 
 function apply(view: Building, { step, at, body }: RunEvent): void {
   const own = view.steps[STEPS.indexOf(step)];
+  own.trouble = body.kind === "asked_again" ? body.why : null;
   switch (body.kind) {
     case "step_started":
       startStep(view, own, at, body.keep ?? false);
@@ -205,11 +210,17 @@ function apply(view: Building, { step, at, body }: RunEvent): void {
         key: `${step}-p${view.activity.length}`,
         step,
         kind: "page",
-        text: body.url.replace(/^https?:\/\/(?:www\.)?|\/$/gi, ""),
+        text: siteOf(body.url, body.site),
         url: body.url,
         ok: body.problem === null,
         note: body.problem,
       });
+      break;
+    case "asked_again":
+      // Whatever the last try was looking for, the next one starts afresh.
+      view.activity = view.activity.filter(
+        (a) => a.step !== step || a.ok !== null,
+      );
       break;
     case "person":
       view.person = body.person;
@@ -330,14 +341,16 @@ function startStep(
   view.writing = null;
   if (onlyThis) return;
 
-  if (index <= STEPS.indexOf("news") && !keep) {
+  if (index <= STEPS.indexOf("proof") && !keep) {
     const before = (item: { step: Step }) => STEPS.indexOf(item.step) < index;
     view.activity = view.activity.filter(before);
     view.suggestions = view.suggestions.filter(before);
+    view.proofs.clear();
+  }
+  if (index <= STEPS.indexOf("news") && !keep) {
     view.found.clear();
     view.traps = [];
   }
-  if (index <= STEPS.indexOf("proof") && !keep) view.proofs.clear();
   if (index <= STEPS.indexOf("person")) view.person = null;
   if (index <= STEPS.indexOf("reason")) {
     view.judged.clear();

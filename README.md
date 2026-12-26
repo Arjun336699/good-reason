@@ -13,16 +13,29 @@ Built for the Zamp case study, problem statement 3 (personalised outreach).
 | 1. Our records | Did they ask us not to write? Are they a customer, a colleague's account, or someone at our own company? Then it stops before it looks anything up. | Code |
 | 2. The person | Who is this, and do they still work there? If they moved on, or if several people fit, it asks. | Gemini |
 | 3. What's new | News, interviews, job ads and company pages of the last 12 months, with the exact words that matter. | Gemini |
-| 4. Proof | A second Gemini opens each page again and copies from it, without knowing the quote. Code compares the two, word for word. If they differ, the finding is out. | Gemini and code |
+| 4. Proof | A second Gemini opens each page and copies from it, without knowing the quote. Code compares the two, word for word. If they differ, the finding is out. | Gemini and code |
 | 5. The reason | Gemini says what each finding is about. Code turns that into points and picks the best one. Under 5 of 10, nothing gets written. | Gemini and code |
 | 6. The draft | Gemini writes 50 to 80 words, and says about them only what is in a quote. Code checks every name, number and phrase. A second Gemini reads it as the person who would get it. One rewrite if something is wrong. | Gemini and code |
 | 7. Your call | Edit it, ask for changes, approve it or skip it. | You |
 
 The idea behind the split: Gemini is good at reading and writing, so it does that. Whether a quote is real, which reason wins and whether a draft may pass are questions with one right answer, so code answers them, the same way every time. Gemini never sees the points.
 
-### Why each page is read twice
+### Why each quote is read twice
 
-Google opens the pages on its side and never hands over their text. So code can't look a quote up by itself, and a quote that Gemini made up would look like any other. That is why a second, fresh Gemini opens the page again. It gets the address and the first few words of each quote, never the rest, and copies what follows. If nobody wrote those words, there is nothing to copy. Code only accepts a quote when both readings agree.
+Google shows Gemini extracts of the pages it finds, and never hands them over to us. So code can't look a quote up by itself, and a quote that Gemini made up would look like any other. That is why a second, fresh Gemini opens the page. It gets the address and the first few words of each quote, never the rest, and copies what follows. If nobody wrote those words, there is nothing to copy. Code only accepts a quote when both readings agree.
+
+Many news sites shut AI tools out. For those, the second Gemini searches for the page and copies from what Google shows of it. The run page says so under each quote that was checked that way.
+
+### What lets the cheapest model do this
+
+Gemini 3.1 Flash-Lite makes mistakes that bigger models don't, so no question leaves it much room.
+
+- The searches are written out for it, word for word. It only completes two of them.
+- It has to judge every finding by its number, and it can name only sources that exist.
+- When it says that a finding is about a problem we solve, it has to point to the words. Code looks for them in the quote.
+- Code looks for job cuts, breaches and lawsuits as well, because the model misses some.
+- The email follows a recipe of four sentences, with one example.
+- About one request in twenty never got an answer. After 25 silent seconds the app asks again.
 
 ## Start it
 
@@ -66,14 +79,14 @@ After that, every change comes as a pull request. GitHub runs the tests on it, a
 - **LinkedIn stays closed.** Reading it by program breaks its rules, so the rep pastes what they see there. Pasted text goes through the same steps, and is marked as pasted.
 - **What someone said beats what happened to their company.** The points for that are a judgement, not a measurement. They sit in one table, `src/process/rules/score.ts`, ready to be tuned when there are replies to learn from.
 - **News older than 12 months is not a reason to write.** Bad news never is.
-- **A reason needs proof, a warning doesn't.** Many news sites don't let AI tools in. So bad news counts for a warning even if nobody could open its page.
+- **A reason needs proof, a warning doesn't.** Many news sites don't let AI tools in. So bad news counts for a warning even if nobody could confirm it.
 - **What the search found belongs to the one who asked.** [Google's terms](https://ai.google.dev/gemini-api/terms#grounding-with-google-search) say so, and want Google's own search links next to it. So those links are on every run page, a run opens only in the browser that started it, and no code of ours visits the pages.
 - **A person sends the email**, from their own mail app.
 
 ## What it doesn't do
 
 - It doesn't find email addresses. It shows one only if it is in our records.
-- It can't read pages behind a login or a paywall.
+- It can't open pages behind a login or a paywall. It only sees what Google shows of them.
 - It doesn't write follow-ups. The first email is the hard part, and the one the brief asks for.
 - It has no accounts. Each browser gets its own desk, and nobody else can open its runs.
 
@@ -111,4 +124,4 @@ The tests say nothing about how well Gemini searches and writes. For that there 
 node scripts/live-check.ts https://your-site.vercel.app
 ```
 
-It runs the six examples and prints every search, page, score and draft, with the time and cost of each step. It flags every run that didn't end as expected. It spends a dollar or two each time.
+It runs the six examples and prints every search, page, score and draft, with the time and cost of each step. It flags every run that didn't end as expected. It spends about a dollar each time, if Google's free searches are used up.

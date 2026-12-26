@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EXAMPLES } from "../src/playbook/examples.ts";
 import { plus } from "../src/process/cost.ts";
+import { siteOf } from "../src/process/rules/text.ts";
 import {
   type EventBody,
   type RunEvent,
@@ -13,7 +14,7 @@ import {
 /**
  * Runs the six examples on a live site, on a desk of its own, and prints what came out, how
  * long it took and what it cost. This is the only check that asks the real Gemini, so it
- * costs a dollar or two each time.
+ * costs about a dollar each time.
  *
  *   node scripts/live-check.ts https://good-reason.vercel.app
  */
@@ -102,17 +103,20 @@ function showSteps(events: RunEvent[]): void {
     const own = events.filter((event) => event.step === step);
     const costs = all(own, "cost").map(({ cost }) => cost);
     if (costs.length === 0) continue;
-    const { usd: spent, tokens } = costs.reduce(plus);
+    const { usd: spent, searches, tokens } = costs.reduce(plus);
     const ms = Date.parse(own[own.length - 1].at) - Date.parse(own[0].at);
     console.log(
-      `  ${step}: ${seconds(ms)}, ${usd(spent)}, questions ${costs.length}, ` +
+      `  ${step}: ${seconds(ms)}, ${usd(spent)}, questions ${costs.length}, searches ${searches}, ` +
         `tokens read ${tokens.read}, reread ${tokens.reread}, written ${tokens.written}`,
     );
+    for (const { why } of all(own, "asked_again")) {
+      console.log(`    Asked again: ${why}`);
+    }
     for (const { query, problem } of all(own, "searched")) {
       console.log(`    “${query}” ${problem ?? ""}`);
     }
-    for (const { url, problem } of all(own, "page")) {
-      console.log(`    ${url} ${problem ?? "opened"}`);
+    for (const { url, site, problem } of all(own, "page")) {
+      console.log(`    ${siteOf(url, site)}: ${problem ?? "opened"}`);
     }
   }
 }
@@ -123,7 +127,7 @@ function showOutcome(events: RunEvent[]): void {
     const { name, role, company, since, source } = person;
     console.log(
       `${name}, ${role}, ${company}, since ${since}, ` +
-        `${source?.checked ? "confirmed" : "NOT confirmed"} on ${source?.url}`,
+        `${source?.checked ? "" : "NOT "}confirmed on ${source?.site}`,
     );
   }
   for (const { question } of all(events, "question")) {
@@ -132,8 +136,8 @@ function showOutcome(events: RunEvent[]): void {
       console.log(`  ( ) ${label}. ${detail}`);
     }
     if (question.source) {
-      const { url, quote, checked } = question.source;
-      console.log(`  “${quote}” ${checked ? "" : "NOT "}confirmed on ${url}`);
+      const { site, quote, checked } = question.source;
+      console.log(`  “${quote}” ${checked ? "" : "NOT "}confirmed on ${site}`);
     }
   }
   for (const { noDraft } of all(events, "no_draft")) {
@@ -143,7 +147,7 @@ function showOutcome(events: RunEvent[]): void {
     console.log(`${stop.title}. ${stop.text}`);
   }
   for (const { trap } of all(events, "trap")) {
-    console.log(`Line for AI tools on ${trap.url}: ${trap.quote}`);
+    console.log(`Line for AI tools on ${trap.site}: ${trap.quote}`);
   }
 }
 
@@ -164,7 +168,7 @@ function showFindings(events: RunEvent[]): void {
     );
     console.log(
       `     “${finding.quote}” ${finding.publisher}, ${finding.date} ` +
-        `(date from ${proof.dateFrom}), ${finding.url}`,
+        `(date from ${proof.dateFrom}${proof.fromGoogle ? ", checked with Google" : ""})`,
     );
     if (!judged) continue;
     const { story, link, fresh, total: points } = judged.points;

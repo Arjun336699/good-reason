@@ -23,7 +23,10 @@ type Request = {
 };
 type Step =
   | "person"
+  /** Copies from the page itself. */
   | "copy"
+  /** Copies from what Google shows of it. */
+  | "copy_from_search"
   | "news"
   | "pasted"
   | "reason"
@@ -42,18 +45,18 @@ type Trouble =
   | "recited"
   /** The answer itself is odd. */
   | "connection_drops"
-  | "never_ends"
+  | "goes_silent"
   | "comes_in_two_parts"
   | "stops_halfway"
   | "has_a_first_version"
   | "search_fails"
-  | "first_page_is_closed";
+  | "first_page_is_gone";
 
 /** Requests in the order they came in, for tests that want to look at a prompt. */
 export const requests: { step: Step; prompt: string }[] = [];
 const calls = new Map<string, number>();
 const troubles: { step: Step; trouble: Trouble }[] = [];
-const closed = new Set<string>();
+const gone = new Set<string>();
 
 /** Lets something go wrong the next time this step asks, or the next few times. */
 export function goWrong(step: Step, trouble: Trouble, times = 1): void {
@@ -64,12 +67,14 @@ export function resetFake(): void {
   requests.length = 0;
   calls.clear();
   troubles.length = 0;
-  closed.clear();
+  gone.clear();
 }
 
 function stepOf({ system_instruction: system, tools }: Request): Step {
   if (system.startsWith("You make sure")) return "person";
-  if (system.startsWith("You copy")) return "copy";
+  if (system.startsWith("You copy")) {
+    return tools?.[0].type === "url_context" ? "copy" : "copy_from_search";
+  }
   if (system.startsWith("You research")) return tools ? "news" : "pasted";
   if (system.startsWith("You judge")) return "reason";
   if (system.startsWith("You write")) return "draft";
@@ -97,6 +102,7 @@ const FINE = {
 
 function answerTo(step: Step, prompt: string): Interactions.Step[] {
   if (step === "copy") return copy(prompt);
+  if (step === "copy_from_search") return copyFromSearch(prompt);
   const scenario = SCENARIOS.find((s) => prompt.includes(s.match));
   if (!scenario) return [says(NOBODY)];
   switch (step) {
@@ -105,15 +111,36 @@ function answerTo(step: Step, prompt: string): Interactions.Step[] {
     case "news":
       return scenario.news ? research(scenario.news) : [];
     case "pasted":
-      return [says(scenario.pasted ?? { findings: [], text_for_ai: [] })];
+      return [says(scenario.pasted ?? { findings: [] })];
     case "reason":
-      return [says(scenario.reason)];
+      return [says(labels(prompt, scenario))];
     case "draft":
       return [says(last(scenario.drafts, nth(scenario, step)))];
     case "cold_read":
       return [says(last(scenario.coldReads, nth(scenario, step)) ?? FINE)];
   }
 }
+
+/** One label for each finding in the prompt, also for those that a test adds. */
+function labels(prompt: string, { reason }: Scenario) {
+  const ids = [...prompt.matchAll(/^(F\d+) \(/gm)].map(([, id]) => id);
+  return {
+    words_to_avoid: [],
+    ...reason,
+    findings: Object.fromEntries(
+      ids.map((id) => [id, reason?.findings[id] ?? NO_PROBLEM_OF_OURS]),
+    ),
+  };
+}
+
+const NO_PROBLEM_OF_OURS = {
+  bad_news: null,
+  about: "their_company",
+  problem_id: "none",
+  words: null,
+  event: null,
+  why: "",
+};
 
 const says = (value: unknown): Interactions.ModelOutputStep => ({
   type: "model_output",
@@ -122,8 +149,8 @@ const says = (value: unknown): Interactions.ModelOutputStep => ({
 
 let ids = 0;
 
-const pageAt = (url: string): FakePage | undefined =>
-  closed.has(url) ? undefined : PAGES.find((page) => page.url === url);
+const pageThat = (fits: (page: FakePage) => boolean): FakePage | undefined =>
+  PAGES.find((page) => fits(page) && !gone.has(page.url));
 
 /** Google hands out ready-made HTML: one line of links to more searches. */
 const suggestions = (queries: string[]) =>
@@ -134,44 +161,56 @@ const suggestions = (queries: string[]) =>
     )
     .join("")}`;
 
-function research(plan: Scenario["person"]): Interactions.Step[] {
+function research({
+  searches,
+  answer,
+}: Scenario["person"]): Interactions.Step[] {
   const id = `search_${++ids}`;
   return [
     { type: "thought", signature: "x" },
     {
       type: "google_search_call",
       id,
-      arguments: { queries: plan.searches },
+      arguments: { queries: searches },
     },
     {
       type: "google_search_result",
       call_id: id,
-      result: [{ search_suggestions: suggestions(plan.searches) }],
+      result: [{ search_suggestions: suggestions(searches) }],
     },
-    ...(plan.pages.length > 0 ? open(plan.pages) : []),
-    says(plan.answer),
+    says(answer),
   ];
 }
 
-function open(urls: string[]): Interactions.Step[] {
-  const id = `pages_${++ids}`;
+function copy(prompt: string): Interactions.Step[] {
+  const id = `page_${++ids}`;
+  const url = prompt.match(/^Page: (.+)$/m)?.[1] ?? "";
+  const page = pageThat((page) => page.url === url && !page.closed);
   return [
-    { type: "url_context_call", id, arguments: { urls } },
+    { type: "url_context_call", id, arguments: { urls: [url] } },
     {
       type: "url_context_result",
       call_id: id,
-      result: urls.map((url) => ({
-        url,
-        status: pageAt(url) ? "success" : "paywall",
-      })),
+      result: [{ url, status: page ? "success" : "paywall" }],
     },
+    says(copyOf(page, prompt)),
   ];
 }
 
+function copyFromSearch(prompt: string): Interactions.Step[] {
+  const site = prompt.match(/^Page: the one from (.+)$/m)?.[1];
+  const [, list = ""] = prompt.match(/word for word:\n((?:- .+\n)+)/) ?? [];
+  return research({
+    searches: list.match(/(?<=^- ).+/gm) ?? [],
+    answer: copyOf(
+      pageThat((page) => page.site === site),
+      prompt,
+    ),
+  });
+}
+
 /** Copies from the page what the prompt asks for, and leaves out what isn't there. */
-function copy(prompt: string): Interactions.Step[] {
-  const url = prompt.match(/^Page: (.+)$/m)?.[1] ?? "";
-  const page = pageAt(url);
+function copyOf(page: FakePage | undefined, prompt: string) {
   const text = page?.text ?? "";
   const names = [...prompt.matchAll(/^- ([^"\n]+)$/gm)].flatMap(([, line]) =>
     line
@@ -186,15 +225,13 @@ function copy(prompt: string): Interactions.Step[] {
       return [text.slice(at).split(/\s+/).slice(0, Number(words)).join(" ")];
     },
   );
-  return [
-    ...open([url]),
-    says({
-      headline: page?.title ?? null,
-      date: page?.published ?? null,
-      names,
-      passages,
-    }),
-  ];
+  return {
+    headline: page?.title ?? null,
+    date: page?.published ?? null,
+    names,
+    passages,
+    text_for_ai: page?.forAi ?? [],
+  };
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -356,7 +393,7 @@ async function handle(
 
   const next = troubles.findIndex((planned) => planned.step === step);
   const trouble = next === -1 ? null : troubles.splice(next, 1)[0].trouble;
-  if (trouble === "never_ends") {
+  if (trouble === "goes_silent") {
     await new Promise((resolve) => response.on("close", resolve));
     return;
   }
@@ -370,9 +407,9 @@ async function handle(
     return;
   }
 
-  if (trouble === "first_page_is_closed") {
+  if (trouble === "first_page_is_gone") {
     const scenario = SCENARIOS.find((s) => body.input.includes(s.match));
-    closed.add(scenario?.news?.pages[0] ?? "");
+    gone.add(String(scenario?.news?.answer.findings[0].url));
   }
   const steps = answerTo(step, body.input);
   const answer = steps.at(-1);
@@ -395,10 +432,7 @@ async function handle(
     case "has_a_first_version": {
       const { findings } = JSON.parse(text);
       const early = [...findings, findings[0]].reverse();
-      return stream(response, [
-        says({ findings: early, text_for_ai: [] }),
-        ...steps,
-      ]);
+      return stream(response, [says({ findings: early }), ...steps]);
     }
     case "search_fails":
       return stream(

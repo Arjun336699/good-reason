@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { nameKey, personIsOnPage } from "@/process/rules/names";
-import { openingOf, pageKey, quoteIsOnPage } from "@/process/rules/text";
+import {
+  openingOf,
+  pageKey,
+  quoteIsOnPage,
+  siteOf,
+} from "@/process/rules/text";
 
 const QUOTE =
   "We still key in about nine thousand invoices a month, and that's by hand";
@@ -37,6 +42,23 @@ describe("a quote counts as proven", () => {
     expect(
       quoteIsOnPage("We still key in … nine thousand invoices", page),
     ).toBe(true);
+  });
+});
+
+describe("a quote with a break in it", () => {
+  const quote =
+    "“We built it ourselves.” “It closes the books in two days,” she said";
+
+  it("counts when the page puts the speaker between its sentences", () => {
+    const page =
+      "“We built it ourselves,” Haase told Fortune. “It closes the books in two days,” she said.";
+    expect(quoteIsOnPage(quote, page)).toBe(true);
+  });
+
+  it("doesn't count when the page puts a whole thought there", () => {
+    const page =
+      "“We built it ourselves.” That took three years, two consultants and a lot of patience from everyone involved. “It closes the books in two days,” she said.";
+    expect(quoteIsOnPage(quote, page)).toBe(false);
   });
 });
 
@@ -88,4 +110,14 @@ it("knows a person by any of the names on the page", () => {
     true,
   );
   expect(personIsOnPage("David Elkins, a dentist in Ohio", person)).toBe(false);
+});
+
+it("never shows one of Google's own links as if it were the site", () => {
+  const google =
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQ";
+  expect(siteOf(google, "Fortune")).toBe("Fortune");
+  expect(siteOf(google)).toBe("the page");
+  expect(siteOf("https://www.fortune.com/2026/12/08/close", "Fortune")).toBe(
+    "fortune.com",
+  );
 });

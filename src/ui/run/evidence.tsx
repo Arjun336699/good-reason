@@ -11,7 +11,7 @@ import {
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { describeAge } from "@/process/rules/dates";
 import { ENOUGH_POINTS, MOST_POINTS } from "@/process/rules/score";
-import { hostOf, linkToQuote } from "@/process/rules/text";
+import { linkToQuote, siteOf } from "@/process/rules/text";
 import type { Finding, Judgement, Trap } from "@/process/types";
 import type { ActivityView, FindingView, RunView } from "@/process/view";
 import { count, day } from "../format";
@@ -168,8 +168,8 @@ function TrapNote({ trap }: { trap: Trap }) {
       <ShieldAlert aria-hidden className="mt-0.5 size-5 shrink-0 text-stop" />
       <div className="min-w-0">
         <p className="font-medium">
-          {trap.url ? hostOf(trap.url) : "The pasted text"} talks to AI tools.
-          That part was ignored.
+          {trap.url ? siteOf(trap.url, trap.site) : "The pasted text"} talks to
+          AI tools. That part was ignored.
         </p>
         <p className="mt-1 font-quote text-lead text-ink-2">“{trap.quote}”</p>
       </div>
@@ -188,7 +188,7 @@ function Clipping({
   lit: Lit;
   onUse: Props["onUse"];
 }) {
-  const { finding, judgement, state } = item;
+  const { finding, judgement, proof, state } = item;
   const picked = state === "picked";
   const isLit = lit.id === finding.id;
   return (
@@ -205,6 +205,12 @@ function Clipping({
       </div>
       <Quote item={item} />
       <Origin finding={finding} />
+      {proof?.fromGoogle && (
+        <p className="text-small text-ink-3">
+          The page didn't open for Gemini, so this was checked against what
+          Google shows of it.
+        </p>
+      )}
       {judgement && (
         <Verdict finding={finding} judgement={judgement} picked={picked} />
       )}

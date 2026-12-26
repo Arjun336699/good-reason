@@ -39,6 +39,12 @@ const UNKNOWN: Price = { input: 10, cached: 1, output: 50 };
 /** The first 5,000 searches a month are free. Counting them all keeps the budget safe. */
 const PER_SEARCH = 14 / 1000;
 
+export const costOfSearches = (searches: number): Cost => ({
+  ...NOTHING,
+  usd: searches * PER_SEARCH,
+  searches,
+});
+
 /** What Google reports for one answer. A count that is missing is zero. */
 export type Usage = {
   total_input_tokens?: number;
