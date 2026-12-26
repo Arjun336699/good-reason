@@ -439,13 +439,22 @@ describe("the review", () => {
 
 describe("when Claude has a bad day", () => {
   it("picks up a search that Claude paused", async () => {
-    const { run } = await start(
+    const { run, view } = await start(
       prospect("Paused Dana Whitlock", "Corvane Foods"),
     );
     expect(run.status).toBe("ready");
     const resumed = requests[1].body.messages;
     expect(resumed).toHaveLength(2);
     expect(resumed[1].role).toBe("assistant");
+    expect(view.activity[0]).toMatchObject({ kind: "search", ok: true });
+  });
+
+  it("goes by the last version of an answer, not by an earlier one", async () => {
+    const usual = await start(prospect("Dana Whitlock", "Corvane Foods"));
+    const hasty = await start(
+      prospect("Dana Whitlock", "Corvane Foods", "", "Hasty"),
+    );
+    expect(hasty.view.findings).toEqual(usual.view.findings);
   });
 
   it("asks again when an answer doesn't fit", async () => {

@@ -151,6 +151,7 @@ function apply(view: Building, { step, at, body }: RunEvent): void {
           : body.tone === "ask" && step !== "draft"
             ? "needs_you"
             : "done";
+      if (step === "proof") dropUnchecked(view);
       break;
     case "prospect":
       view.prospect = body.prospect;
@@ -296,6 +297,11 @@ function startStep(
     view.pickedId = null;
     view.caution = null;
   }
+}
+
+/** Claude's last answer has been checked. What wasn't in it came from a first version. */
+function dropUnchecked({ found, proofs }: Building): void {
+  for (const id of found.keys()) if (!proofs.has(id)) found.delete(id);
 }
 
 function waitForReview(view: Building, at: string): void {

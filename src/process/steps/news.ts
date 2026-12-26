@@ -35,7 +35,7 @@ const FindingAnswer = z.object({
 export const NewsAnswer = z.object({
   findings: z.array(FindingAnswer).describe("At most 6, strongest first"),
   text_for_ai: z
-    .array(z.object({ url: z.string(), quote: z.string() }))
+    .array(z.object({ quote: z.string(), url: z.string() }))
     .describe("Text on a page that is addressed to AI tools. Empty if none."),
 });
 export type NewsAnswer = z.infer<typeof NewsAnswer>;

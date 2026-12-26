@@ -35,7 +35,7 @@ type Question<Schema extends z.ZodType> = {
   web?: { searches: number; pages: number };
   /**
    * Called with each finished item of this top-level list while the answer is still coming
-   * in. A second attempt starts again at index 0.
+   * in. A second version of the answer starts again at index 0.
    */
   list?: { key: string; onItem: (item: unknown, index: number) => void };
   onActivity?: (activity: Activity) => void;
@@ -64,7 +64,8 @@ export class ClaudeProblem extends Error {
 export const model = () => process.env.CLAUDE_MODEL || "claude-opus-5-6";
 export const hasKey = () => Boolean(process.env.ANTHROPIC_API_KEY);
 
-const MAX_TOKENS = 16_000;
+/** Thinking counts too, and so does everything Claude writes between searches. */
+const MAX_TOKENS = 32_000;
 const TOKENS_PER_PAGE = 9_000;
 const TIMEOUT_MS = 170_000;
 /** Claude pauses long searches. Each pause is resumed, up to this many times. */
@@ -102,6 +103,8 @@ async function askOnce<Schema extends z.ZodType>(
 
   const pages: Page[] = [];
   const hits: Hit[] = [];
+  /** What each search or page was asked for, by its id. Results may come after a pause. */
+  const asked = new Map<string, string>();
   const messages: BetaMessageParam[] = [
     { role: "user", content: question.prompt },
   ];
@@ -136,14 +139,15 @@ async function askOnce<Schema extends z.ZodType>(
         { signal: question.signal },
       );
 
-      const queries = new Map<string, string>();
       stream.on("contentBlock", (block) =>
-        report(block, queries, pages, hits, question.onActivity),
+        report(block, asked, pages, hits, question.onActivity),
       );
       if (question.list) {
         const { key, onItem } = question.list;
         let sent = 0;
-        stream.on("text", (_, soFar) => {
+        stream.on("text", (added, soFar) => {
+          // Claude may write a first version before its last search. A new text starts over.
+          if (soFar === added) sent = 0;
           const items = completeItems(soFar, key);
           for (; sent < items.length; sent++) onItem(items[sent], sent);
         });
@@ -218,14 +222,14 @@ const FETCH_PROBLEMS: Record<string, string> = {
 
 function report(
   block: BetaContentBlock,
-  queries: Map<string, string>,
+  asked: Map<string, string>,
   pages: Page[],
   hits: Hit[],
   tell: Question<z.ZodType>["onActivity"],
 ) {
   if (block.type === "server_tool_use") {
     const input = block.input as { query?: string; url?: string };
-    queries.set(block.id, input.query ?? input.url ?? "");
+    asked.set(block.id, input.query ?? input.url ?? "");
     if (block.name === "web_search" && input.query) {
       tell?.({ kind: "search", query: input.query });
     }
@@ -240,7 +244,7 @@ function report(
     hits.push(...found);
     tell?.({
       kind: "searched",
-      query: queries.get(block.tool_use_id) ?? "",
+      query: asked.get(block.tool_use_id) ?? "",
       hits: found,
     });
   } else if (block.type === "web_fetch_tool_result") {
@@ -248,7 +252,7 @@ function report(
     if (content.type === "web_fetch_tool_result_error") {
       tell?.({
         kind: "page_failed",
-        url: queries.get(block.tool_use_id) ?? "",
+        url: asked.get(block.tool_use_id) ?? "",
         problem: FETCH_PROBLEMS[content.error_code] ?? "The page didn't open",
       });
       return;

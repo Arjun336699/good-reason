@@ -24,7 +24,10 @@ type Step = "person" | "news" | "pasted" | "reason" | "draft" | "cold_read";
 /** Requests in the order they came in, for tests that want to look at a prompt. */
 export const requests: { step: Step; prompt: string; body: Request }[] = [];
 
-/** Problems to act out, by a word in the prospect's name. Each is used up as it happens. */
+/**
+ * Problems to act out, by a word in the prospect's name or note. Each is used up as it
+ * happens, one for each request.
+ */
 const troubles = new Map<string, string[]>([
   [
     "Busy",
@@ -35,6 +38,7 @@ const troubles = new Map<string, string[]>([
   ["Refused", ["refusal"]],
   ["Dropped", ["drop"]],
   ["Flooded", ["overloaded_midway"]],
+  ["Hasty", ["none", "early_answer"]],
   ["Penniless", ["no_credit"]],
   ["Searchless", ["no_search"]],
 ]);
@@ -340,8 +344,19 @@ async function handle(
     return stream(response, blocks, "end_turn", { dropAfter: 2 });
   if (trouble === "overloaded_midway")
     return stream(response, blocks, "end_turn", { overloadedAfter: 2 });
+  // It pauses while a search is still going on, so the result comes after the pause.
   if (trouble === "pause")
-    return stream(response, blocks.slice(0, 2), "pause_turn");
+    return stream(response, blocks.slice(0, 1), "pause_turn");
+  if (body.messages.length > 1) {
+    const [{ id }] = body.messages[1].content as Block[];
+    blocks.shift();
+    blocks[0].tool_use_id = id;
+  }
+  if (trouble === "early_answer") {
+    const { findings } = scenario.news?.answer as { findings: unknown[] };
+    const early = [...findings, findings[0]].reverse();
+    blocks.unshift(json({ findings: early, text_for_ai: [] }));
+  }
   await sleep(DELAY);
   return stream(response, blocks, "end_turn");
 }

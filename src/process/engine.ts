@@ -1,4 +1,5 @@
 import "server-only";
+import { isDeepStrictEqual } from "node:util";
 import type { z } from "zod";
 import type { Playbook } from "@/playbook/types";
 import {
@@ -329,7 +330,7 @@ async function news(work: Work): Promise<Result> {
   const found: Finding[] = [];
   const take = (raw: unknown, index: number) => {
     const finding = toFinding(raw, `F${earlier.length + index + 1}`);
-    if (!finding) return;
+    if (!finding || isDeepStrictEqual(finding, found[index])) return;
     found[index] = finding;
     log.add("news", { kind: "finding", finding });
   };
@@ -346,11 +347,9 @@ async function news(work: Work): Promise<Result> {
     list: { key: "findings", onItem: take },
     onActivity: (activity) => showActivity(log, "news", activity),
   });
-  const total = answer.value.findings.length;
-  answer.value.findings.forEach((raw, index) => {
-    if (!found[index]) take(raw, index);
-  });
-  const findings = found.slice(0, total).filter(Boolean);
+  // What came in on the way may have been a first version. This is the last one.
+  answer.value.findings.forEach(take);
+  const findings = found.slice(0, answer.value.findings.length).filter(Boolean);
   log.add("news", {
     kind: "step_finished",
     result:

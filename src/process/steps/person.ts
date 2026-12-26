@@ -18,9 +18,6 @@ const Candidate = z.object({
     .array(z.string())
     .describe("Other names the press uses for this company. Empty if none."),
   since: z.string().nullable().describe("Start of the current job, YYYY-MM"),
-  at_listed_company: z
-    .boolean()
-    .describe("True if they work at the company on the list today"),
   tell_apart: z
     .string()
     .describe("Under 12 words that tell this person from others with the name"),
@@ -29,6 +26,9 @@ const Candidate = z.object({
     .string()
     .nullable()
     .describe("Words copied exactly from that page that state the job"),
+  at_listed_company: z
+    .boolean()
+    .describe("True if they work at the company on the list today"),
 });
 
 export const PersonAnswer = z.object({
