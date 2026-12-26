@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type Activity, type ask, GeminiProblem } from "../gemini";
+import { type Activity, type ask, isAboutOneQuestion, onSite } from "../gemini";
 import { countWords, isSearch, openingOf } from "../rules/text";
 import { lineForAi } from "../rules/traps";
 import type { Person } from "../types";
@@ -142,12 +142,7 @@ export async function copyFrom(
         ...way,
         schema: CopyAnswer,
         effort: "low",
-        onActivity: (activity) =>
-          tell(
-            activity.kind === "page"
-              ? { ...activity, site: page.site }
-              : activity,
-          ),
+        onActivity: onSite(page.site, tell),
       });
       const { headline, date, names, passages, text_for_ai } = value;
       const text = [
@@ -167,8 +162,7 @@ export async function copyFrom(
         forAi: text_for_ai.filter(lineForAi),
       };
     } catch (error) {
-      const about = error instanceof GeminiProblem ? error.mayWork : "nothing";
-      if (about === "nothing") throw error;
+      if (!isAboutOneQuestion(error)) throw error;
     }
   }
   return null;

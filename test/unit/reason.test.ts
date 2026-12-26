@@ -109,6 +109,15 @@ describe("whose story it is", () => {
     expect(story(finding(quote, "said_it"), team, { ownWords: true })).toBe(3);
   });
 
+  it("is about them, when only a reporter puts it into words", () => {
+    const told = finding("The team types in its invoices by hand", "said_it");
+    const label = { ...team, words: "invoices" };
+    expect(judged(told, label, { aboutThem: true })).toMatchObject({
+      points: { story: 3 },
+      ruledOut: null,
+    });
+  });
+
   it("is their company's, when one of two readings says so", () => {
     const quote = "Corvane Foods types in its invoices";
     expect(story(finding(quote, "their_company"), team)).toBe(1);

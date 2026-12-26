@@ -90,6 +90,7 @@ describe("when Gemini has a bad day", () => {
 
   it.each([
     ["declined", 1, "Gemini declined to answer."],
+    ["not_accepted", 1, "Gemini didn't accept the request."],
     ["no_credit", 1, "The Gemini account is out of credit."],
     ["wrong_key", 1, "The Gemini API key isn't valid."],
     [
@@ -134,7 +135,7 @@ describe("the second reading of a page", () => {
 
   it("asks Google when a site keeps AI tools out, and tells the rep", async () => {
     const { id, view } = await start(dana);
-    const { proof } = view.findings.find((f) => f.finding.id === "F5") ?? {};
+    const { proof } = view.findings.find((f) => f.finding.id === "F3") ?? {};
     expect(proof).toMatchObject({ ok: true, fromGoogle: true });
     expect(view.activity).toContainEqual(
       expect.objectContaining({
@@ -155,9 +156,12 @@ describe("the second reading of a page", () => {
     );
   });
 
-  it("does without when Google doesn't have the page either", async () => {
-    goWrong("copy", "declined");
-    goWrong("copy_from_search", "declined");
+  it.each([
+    "declined",
+    "not_accepted",
+  ] as const)("does without when Google doesn't have the page either: %s", async (trouble) => {
+    goWrong("copy", trouble);
+    goWrong("copy_from_search", trouble);
     const { run, view } = await start(dana);
     expect(run.status).toBe("ready");
     expect(view.person?.source?.checked).toBe(false);
@@ -175,6 +179,21 @@ describe("the second reading of a page", () => {
     const again = await decide(id, { do: "try_again" });
     expect(again.run.status).toBe("ready");
     expect(requests.filter((r) => r.step === "news")).toHaveLength(1);
+  });
+});
+
+describe("an interview that doesn't open", () => {
+  it("goes by what Google shows of it", async () => {
+    goWrong("read", "not_accepted");
+    const { id } = await start(prospect("Marcus Oyelaran", "Brightline Rail"));
+    const { view } = await decide(id, {
+      do: "answer",
+      option: "person-0",
+      text: "",
+    });
+    expect(view.findings.map(({ finding }) => finding.title)).toEqual([
+      "Bringing 40 billing teams together",
+    ]);
   });
 });
 
@@ -221,7 +240,7 @@ describe("the daily budget", () => {
       prospect("Dana Whitlock", "Corvane Foods"),
     );
     expect(run.status).toBe("failed");
-    expect(view.failure).toContain("Today's budget for research is used up");
+    expect(view.failure).toContain("There's no room for another run");
     expect(requests).toEqual([]);
   });
 });

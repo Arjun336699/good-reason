@@ -148,7 +148,7 @@ function storyOf(
   label: Label,
   who: Person,
 ): About {
-  if (isCalledByName(quote, who)) return "about_them";
+  if (isCalledByName(quote, who) || proof?.aboutThem) return "about_them";
   if (proof?.ownWords) return "said_it";
   return [about, label.about].includes("their_company")
     ? "their_company"

@@ -26,6 +26,8 @@ export type FakePage = {
   closed?: boolean;
   /** Lines on it that try to steer AI tools. */
   forAi?: string[];
+  /** What whoever reads all of it takes from there, if Google shows something else. */
+  quotes?: Record<"quote" | "when" | "title" | "summary", string>[];
 };
 
 type News = Record<
@@ -52,7 +54,7 @@ const page = (
   title: string,
   daysAgo: number,
   text: string,
-  more: Pick<FakePage, "speaker" | "closed" | "forAi"> = {},
+  more: Pick<FakePage, "speaker" | "closed" | "forAi" | "quotes"> = {},
 ): FakePage => ({
   url,
   site,
@@ -108,8 +110,27 @@ export const PAGES: FakePage[] = [
     "Tessel Health",
     "Tessel Health names Marcus Oyelaran chief financial officer",
     62,
-    "Tessel Health today named Marcus Oyelaran chief financial officer. Oyelaran joins from Brightline Rail, where he was vice president of finance. He will bring the billing teams of Tessel's 40 clinics together.\n\n“Our clinics each close their own books today, and I want that done once, in one place,” said Oyelaran.",
-    { speaker: "Marcus Oyelaran" },
+    "Tessel Health today named Marcus Oyelaran chief financial officer. Oyelaran joins from Brightline Rail, where he was vice president of finance. He will bring the billing teams of Tessel's 40 clinics together.\n\n“Our clinics each close their own books today, and I want that done once, in one place,” said Oyelaran. “At Brightline we got the close down from nine days to four.”",
+    {
+      speaker: "Marcus Oyelaran",
+      quotes: [
+        {
+          quote: "At Brightline we got the close down from nine days to four",
+          when: "earlier",
+          title: "Cut the close from nine days to four",
+          summary:
+            "At his last company he cut the close from nine days to four.",
+        },
+        {
+          quote:
+            "Our clinics each close their own books today, and I want that done once, in one place",
+          when: "today",
+          title: "Wants 40 clinics to close their books once",
+          summary:
+            "He said each clinic closes its own books today and he wants that done once.",
+        },
+      ],
+    },
   ),
   page(
     "https://brightline-rail.example/people/hanna-lindqvist",
@@ -291,7 +312,7 @@ export const SCENARIOS: Scenario[] = [
     },
     reason: {
       findings: {
-        F1: {
+        F4: {
           bad_news: null,
           about: "their_team",
           problem_id: "invoices",
@@ -299,7 +320,7 @@ export const SCENARIOS: Scenario[] = [
           event: null,
           why: "She described the problem herself, twelve days ago, with a number.",
         },
-        F4: {
+        F2: {
           bad_news: null,
           about: "their_team",
           problem_id: "invoices",
@@ -307,7 +328,7 @@ export const SCENARIOS: Scenario[] = [
           event: "hiring",
           why: "The job ad admits a backlog and puts it in her area.",
         },
-        F5: {
+        F3: {
           bad_news: null,
           about: "their_company",
           problem_id: "none",
@@ -324,11 +345,11 @@ export const SCENARIOS: Scenario[] = [
         sentences: [
           {
             text: "I saw that Corvane still keys in about nine thousand supplier invoices a month by hand.",
-            source: "F1",
+            source: "F4",
           },
           {
             text: "With eleven plants moving into one team, your new lead will inherit eleven ways of paying the same bill.",
-            source: "F4",
+            source: "F2",
           },
           {
             text: "At a grocery technology company we took invoices from one to two weeks down to one or two days.",
@@ -345,11 +366,11 @@ export const SCENARIOS: Scenario[] = [
         sentences: [
           {
             text: "You said that your team still keys in about nine thousand supplier invoices a month by hand.",
-            source: "F1",
+            source: "F4",
           },
           {
             text: "With eleven plants moving into one team, your new lead will inherit eleven ways of paying the same bill.",
-            source: "F4",
+            source: "F2",
           },
           {
             text: "At a grocery technology company, Zamp took an invoice from inbox to Oracle in one or two days, down from one to two weeks.",
@@ -439,10 +460,10 @@ export const SCENARIOS: Scenario[] = [
             quotes: [
               {
                 quote:
-                  "Our clinics each close their own books today, and I want that done once, in one place",
-                title: "Wants 40 clinics to close their books once",
+                  "He will bring the billing teams of Tessel's 40 clinics together",
+                title: "Bringing 40 billing teams together",
                 summary:
-                  "He said each clinic closes its own books today and he wants that done once.",
+                  "He will bring the billing teams of 40 clinics together.",
               },
             ],
           },
@@ -591,7 +612,7 @@ export const SCENARIOS: Scenario[] = [
     },
     reason: {
       findings: {
-        F1: {
+        F2: {
           bad_news: null,
           about: "their_team",
           problem_id: "purchasing",
@@ -599,7 +620,7 @@ export const SCENARIOS: Scenario[] = [
           event: null,
           why: "Slow supplier checks cost her half a season, in her own words.",
         },
-        F2: {
+        F1: {
           bad_news: "job_cuts",
           about: "their_company",
           problem_id: "growth",
@@ -616,11 +637,11 @@ export const SCENARIOS: Scenario[] = [
         sentences: [
           {
             text: "By the time a new supplier's paperwork is done, half your season is over.",
-            source: "F1",
+            source: "F2",
           },
           {
             text: "That usually means buyers start the paperwork before they are sure they want the supplier.",
-            source: "F1",
+            source: "F2",
           },
           {
             text: "At a Fortune 500 biotech, Zamp took checking a purchase request from days to about 35 minutes.",

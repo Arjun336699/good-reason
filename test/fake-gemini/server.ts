@@ -34,6 +34,8 @@ type Step =
   /** Copies from what Google shows of it. */
   | "copy_from_search"
   | "news"
+  /** Reads a whole interview. */
+  | "read"
   | "pasted"
   | "reason"
   | "draft"
@@ -45,6 +47,7 @@ type Trouble =
   | "no_credit"
   | "no_search"
   | "wrong_key"
+  | "not_accepted"
   /** Turned down on the way. */
   | "busy_midway"
   | "declined"
@@ -87,6 +90,7 @@ function stepOf({ system_instruction: system, tools }: Request): Step {
     return tools?.[0].type === "url_context" ? "copy" : "copy_from_search";
   }
   if (system.startsWith("You research")) return tools ? "news" : "pasted";
+  if (system.startsWith("You read one page")) return "read";
   if (system.startsWith("You judge")) return "reason";
   if (system.startsWith("You write")) return "draft";
   if (system.startsWith("You are the person")) return "cold_read";
@@ -112,8 +116,9 @@ const FINE = {
 };
 
 function answerTo(step: Step, prompt: string): Interactions.Step[] {
-  if (step === "copy") return copy(prompt);
+  if (step === "copy") return open(prompt, (page) => copyOf(page, prompt));
   if (step === "copy_from_search") return copyFromSearch(prompt);
+  if (step === "read") return open(prompt, quotesOf);
   const scenario = SCENARIOS.find((s) => prompt.includes(s.match));
   if (!scenario) return [says(NOBODY)];
   switch (step) {
@@ -193,7 +198,11 @@ function research({
   ];
 }
 
-function copy(prompt: string): Interactions.Step[] {
+/** Opens the page that the prompt names, and answers from it. */
+function open(
+  prompt: string,
+  answer: (page: FakePage | undefined) => unknown,
+): Interactions.Step[] {
   const id = `page_${++ids}`;
   const url = prompt.match(/^Page: (.+)$/m)?.[1] ?? "";
   const page = pageThat((page) => page.url === url && !page.closed);
@@ -204,8 +213,20 @@ function copy(prompt: string): Interactions.Step[] {
       call_id: id,
       result: [{ url, status: page ? "success" : "paywall" }],
     },
-    says(copyOf(page, prompt)),
+    says(answer(page)),
   ];
+}
+
+/** What the whole page brings up. Most pages here hold no more than Google showed of them. */
+function quotesOf(page: FakePage | undefined) {
+  if (!page) return { quotes: [] };
+  const [interview] = SCENARIOS.flatMap(
+    ({ news }) => news?.answer.said_in_public ?? [],
+  ).filter(({ url }) => url === page.url);
+  const shown = (interview?.quotes ?? []) as object[];
+  return {
+    quotes: page.quotes ?? shown.map((quote) => ({ ...quote, when: "today" })),
+  };
 }
 
 function copyFromSearch(prompt: string): Interactions.Step[] {
@@ -380,6 +401,10 @@ const REFUSALS: Partial<Record<Trouble, [number, object]>> = {
         },
       },
     ],
+  ],
+  not_accepted: [
+    400,
+    { error: { code: "invalid_request", message: "Can't process this page." } },
   ],
 };
 

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { siteOf } from "@/process/rules/text";
-import { apart, toFinding } from "@/process/steps/news";
+import { apart, isInterview, toFinding } from "@/process/steps/news";
 
 const answer = {
   url: "https://news.example/2026/close",
@@ -31,8 +31,7 @@ it("takes an interview apart, quote by quote", () => {
     { ...page, ...first, about: "said_it", id: "F1" },
     { ...page, ...second, about: "said_it", id: "F2" },
   ]);
-  // Everything else is one finding as it is.
-  expect(apart(answer)).toEqual([answer]);
+  expect([entry, answer].map(isInterview)).toEqual([true, false]);
 });
 
 it("leaves out papers that somebody uploaded", () => {

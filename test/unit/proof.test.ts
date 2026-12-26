@@ -93,6 +93,20 @@ describe("words count as their own", () => {
     expect({ ok, ownWords }).toEqual({ ok: true, ownWords: undefined });
   });
 
+  it.each([
+    "Her team approves a new supplier in six weeks",
+    "In the US it takes six weeks to approve a supplier",
+  ])("only when they say I or we in it: %s", (words) => {
+    const copied = {
+      text: `Priyanka Raman\n${words}`,
+      passages: [{ text: words, said_by: "Priyanka Raman" }],
+      fromGoogle: false,
+    };
+    const proof = prove({ ...own, quote: words }, person, copied, TODAY);
+    expect(proof).toMatchObject({ ok: true, aboutThem: true });
+    expect(proof.ownWords).toBeUndefined();
+  });
+
   it("only for the place where the quote is", () => {
     const page = saidBy(null);
     const other = { text: "Our buyers are fast", said_by: "Priyanka Raman" };

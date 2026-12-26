@@ -87,6 +87,8 @@ export type Proof = {
   unconfirmed?: true;
   /** The page shows that these are this person's own words. */
   ownWords?: true;
+  /** The page has them say it, but a reporter may have put it into words. */
+  aboutThem?: true;
   /** Where the date was confirmed. "none" means nobody could confirm it. */
   dateFrom: "page" | "rep" | "none";
 };

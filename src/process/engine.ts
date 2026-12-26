@@ -12,10 +12,10 @@ import {
   saveRun,
   triedTooOften,
 } from "@/store/runs";
-import { addSpend, holdBudget } from "@/store/spend";
+import { addSpend, holdBudget, NO_ROOM } from "@/store/spend";
 import { getPlaybook, listContacts } from "@/store/workspace";
 import type { Cost } from "./cost";
-import { type Answer, ask, GeminiProblem } from "./gemini";
+import { type Activity, type Answer, ask, GeminiProblem } from "./gemini";
 import { greeting } from "./letter";
 import { addDays } from "./rules/dates";
 import { checkDraft } from "./rules/draft-checks";
@@ -44,11 +44,12 @@ import {
 } from "./steps/draft";
 import {
   apart,
-  entriesOf,
+  isInterview,
   NewsAnswer,
   newsPrompt,
   newsSystem,
   pastedOnlyPrompt,
+  readInFull,
   toFinding,
 } from "./steps/news";
 import {
@@ -170,11 +171,7 @@ async function workOnRun(run: Run, handOverAt: number): Promise<void> {
       throw new GeminiProblem("This run was cut off several times.");
     }
     giveBack = await holdBudget();
-    if (!giveBack) {
-      throw new GeminiProblem(
-        "Today's budget for research is used up. It starts again tomorrow.",
-      );
-    }
+    if (!giveBack) throw new GeminiProblem(NO_ROOM);
     const playbook = await getPlaybook(run.workspaceId);
 
     while (state.next) {
@@ -361,22 +358,19 @@ async function news(work: Work): Promise<Result> {
   const { pastedOnly } = state;
   // What an earlier look found stays, and new findings get the next numbers.
   const earlier = pastedOnly ? state.findings : [];
-  const lastNumber = Number(earlier.at(-1)?.id.slice(1) ?? 0);
+  const lastNumber = Math.max(0, ...earlier.map(({ id }) => +id.slice(1)));
   const shown: Finding[] = [];
   let number = lastNumber;
-  const take = (entry: unknown, index: number): Finding[] => {
-    // A second version of the answer starts from the beginning.
-    if (index === 0) number = lastNumber;
-    return apart(entry).flatMap((raw) => {
-      const finding = toFinding(raw, `F${++number}`);
-      if (!finding) return [];
-      if (!isDeepStrictEqual(finding, shown[number])) {
-        shown[number] = finding;
-        log.add("news", { kind: "finding", finding });
-      }
-      return [finding];
-    });
+  const take = (raw: unknown): Finding[] => {
+    const finding = toFinding(raw, `F${++number}`);
+    if (!finding) return [];
+    if (!isDeepStrictEqual(finding, shown[number])) {
+      shown[number] = finding;
+      log.add("news", { kind: "finding", finding });
+    }
+    return [finding];
   };
+  const tell = (activity: Activity) => log.add("news", activity);
 
   log.add("news", { kind: "step_started", keep: pastedOnly });
   const { value } = await work.ask({
@@ -387,11 +381,24 @@ async function news(work: Work): Promise<Result> {
     schema: NewsAnswer,
     effort: pastedOnly ? "low" : "medium",
     web: pastedOnly ? undefined : "search",
-    onItem: take,
-    onActivity: (activity) => log.add("news", activity),
+    onItem: (entry, index) => {
+      // A second version of the answer starts from the beginning.
+      if (index === 0) number = lastNumber;
+      // Nobody has read the interviews yet.
+      if (!isInterview(entry)) take(entry);
+    },
+    onActivity: tell,
   });
   // What came in on the way may have been a first version. This is the last one.
-  const findings = entriesOf(value).flatMap(take).filter(isFirstWithItsQuote);
+  number = lastNumber;
+  const others = [...value.changed, ...value.bad_news].flatMap(take);
+  const interviews = await Promise.all(
+    value.said_in_public.map((page) =>
+      readInFull(page, who, playbook, today, work.ask, tell),
+    ),
+  );
+  const quotes = interviews.flatMap(apart).flatMap(take);
+  const findings = [...quotes, ...others].filter(isFirstWithItsQuote);
   const forAi = lineForAi(prospect.note);
   if (forAi) {
     log.add("news", { kind: "trap", trap: { url: null, quote: forAi } });

@@ -12,7 +12,7 @@ const WHAT_HAPPENS: Record<Step, { does: string; by: string }> = {
     by: "Gemini",
   },
   news: {
-    does: "Searches news, interviews, job ads and company pages of the last 12 months, and copies out the words that matter.",
+    does: "Searches news, interviews, job ads and company pages of the last 12 months, and copies out the words that matter. It reads each interview from start to finish, and leaves out stories from years ago.",
     by: "Gemini",
   },
   proof: {

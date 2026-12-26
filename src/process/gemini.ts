@@ -20,6 +20,12 @@ export type Activity = Extract<
   { kind: "search" | "searched" | "suggestions" | "page" }
 >;
 
+/** Names the site of a page. Google's links to what it found don't show where they lead. */
+export const onSite =
+  (site: string | undefined, tell: (activity: Activity) => void) =>
+  (activity: Activity): void =>
+    tell(activity.kind === "page" ? { ...activity, site } : activity);
+
 type Question<Schema extends z.ZodType> = {
   system: string;
   prompt: string;
@@ -64,6 +70,10 @@ export class GeminiProblem extends Error {
     this.name = "GeminiProblem";
   }
 }
+
+/** True when only this question got no answer. The account is fine, so others may go on. */
+export const isAboutOneQuestion = (error: unknown): boolean =>
+  error instanceof GeminiProblem && error.mayWork !== "nothing";
 
 export const model = () => process.env.GEMINI_MODEL || "gemini-3.1-flash-lite";
 export const hasKey = () => Boolean(process.env.GEMINI_API_KEY);
@@ -423,7 +433,8 @@ function explain(thrown: unknown): Error {
   if (status === 404) {
     return problem(`There is no Gemini model called ${model()}.`);
   }
-  return problem("Gemini didn't accept the request.");
+  // Often it is about the page that the question names, and the next one is fine.
+  return problem("Gemini didn't accept the request.", "another_question");
 }
 
 /** The library doesn't export its own errors. This is what they have in common. */

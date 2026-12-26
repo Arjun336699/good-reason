@@ -39,13 +39,13 @@ describe("the happy path", () => {
     const [picked, ...others] = view.findings;
     expect(picked).toMatchObject({
       state: "picked",
-      finding: { id: "F1" },
+      finding: { id: "F4" },
       judgement: { points: { story: 4, link: 3, fresh: 3, total: 10 } },
     });
     expect(others.map((f) => [f.finding.id, f.state])).toEqual([
-      ["F4", "possible"],
-      ["F5", "ruled_out"],
-      ["F2", "dropped"],
+      ["F2", "possible"],
+      ["F3", "ruled_out"],
+      ["F5", "dropped"],
     ]);
     expect(others.at(-1)?.proof?.problem).toBe(
       "These words aren't on the page",
@@ -67,7 +67,7 @@ describe("the happy path", () => {
       "The first sentence starts with us. Start with them.",
     );
     expect(draft.checks.filter((c) => !c.ok)).toEqual([]);
-    expect(draft.sentences[0]).toMatchObject({ source: "F1" });
+    expect(draft.sentences[0]).toMatchObject({ source: "F4" });
     expect(draft.greeting).toBe("Hi Dana,");
   });
 
@@ -109,11 +109,13 @@ describe("the happy path", () => {
 
   it("counts the cost of every call", async () => {
     const { id, run } = await start(prospect("Dana Whitlock", "Corvane Foods"));
-    // The page about her job and the three with quotes are opened. One doesn't let us in.
+    // The page about her job is opened, then her interview, and then the three with quotes.
+    // One doesn't let us in.
     expect(requests.map((r) => r.step)).toEqual([
       "person",
       "copy",
       "news",
+      "read",
       "copy",
       "copy",
       "copy",
@@ -123,9 +125,9 @@ describe("the happy path", () => {
       "draft",
       "cold_read",
     ]);
-    // 11 calls of 9,000 tokens in and 700 out, plus 6 searches.
+    // 12 calls of 9,000 tokens in and 700 out, plus 6 searches.
     const call = (9000 * 0.25 + 700 * 1.5) / 1_000_000;
-    expect(run.costUsd).toBeCloseTo(11 * call + 6 * 0.014, 5);
+    expect(run.costUsd).toBeCloseTo(12 * call + 6 * 0.014, 5);
     const byStep = costsOf(await eventsAfter(id, 0));
     expect(byStep.map(([step]) => step)).toEqual([
       "person",
@@ -183,6 +185,18 @@ describe("edge case: they changed jobs", () => {
     expect(requests.filter((r) => r.step === "person")).toHaveLength(1);
   });
 
+  it("reads all of what he said, and leaves out a story from years ago", async () => {
+    const { id } = await start(prospect("Marcus Oyelaran", "Brightline Rail"));
+    const { view } = await decide(id, {
+      do: "answer",
+      option: "person-0",
+      text: "",
+    });
+    expect(view.findings.map(({ finding }) => finding.title)).toEqual([
+      "Wants 40 clinics to close their books once",
+    ]);
+  });
+
   it("starts over with whoever has the old job now", async () => {
     const { id } = await start(prospect("Marcus Oyelaran", "Brightline Rail"));
     const { run } = await decide(id, {
@@ -230,14 +244,14 @@ describe("edge case: the loudest news is bad news", () => {
       prospect("Priyanka Raman", "Northgate Retail", "COO"),
     );
     expect(run.status).toBe("ready");
-    expect(view.caution?.news.map((n) => n.findingId)).toEqual(["F2"]);
+    expect(view.caution?.news.map((n) => n.findingId)).toEqual(["F1"]);
     // The job cuts have the most points and still can't be the reason.
-    const cuts = view.findings.find((f) => f.finding.id === "F2");
+    const cuts = view.findings.find((f) => f.finding.id === "F1");
     expect(cuts).toMatchObject({
       state: "ruled_out",
       judgement: { ruledOut: "Never a reason to write: job cuts" },
     });
-    expect(view.findings[0].finding.id).toBe("F1");
+    expect(view.findings[0].finding.id).toBe("F2");
     expect(view.drafts[0].checks.find((c) => c.id === "caution")?.ok).toBe(
       true,
     );
@@ -253,8 +267,8 @@ describe("edge case: the loudest news is bad news", () => {
       prospect("Priyanka Raman", "Northgate Retail", "COO"),
     );
     expect(run.status).toBe("ready");
-    expect(view.caution?.news.map((n) => n.findingId)).toEqual(["F2"]);
-    const cuts = view.findings.find((f) => f.finding.id === "F2");
+    expect(view.caution?.news.map((n) => n.findingId)).toEqual(["F1"]);
+    const cuts = view.findings.find((f) => f.finding.id === "F1");
     expect(cuts).toMatchObject({
       state: "ruled_out",
       proof: { ok: false, unconfirmed: true },
@@ -274,7 +288,7 @@ describe("edge case: the loudest news is bad news", () => {
   it("refuses to use the bad news, even when asked", async () => {
     const { id } = await start(prospect("Priyanka Raman", "Northgate Retail"));
     await expect(
-      decide(id, { do: "use_reason", findingId: "F2" }),
+      decide(id, { do: "use_reason", findingId: "F1" }),
     ).rejects.toThrow("can't be the reason");
   });
 });
@@ -417,10 +431,10 @@ describe("the guards", () => {
 describe("the review", () => {
   it("writes again about another finding", async () => {
     const { id } = await start(prospect("Dana Whitlock", "Corvane Foods"));
-    const { view } = await decide(id, { do: "use_reason", findingId: "F4" });
-    expect(view.findings[0].finding.id).toBe("F4");
+    const { view } = await decide(id, { do: "use_reason", findingId: "F2" });
+    expect(view.findings[0].finding.id).toBe("F2");
     expect(view.drafts).toHaveLength(2);
-    expect(view.drafts[1].reasonId).toBe("F4");
+    expect(view.drafts[1].reasonId).toBe("F2");
   });
 
   it("passes the rep's remark to the writer, with the version it is about", async () => {
@@ -454,8 +468,8 @@ describe("the review", () => {
     const draft = edited.view.drafts.at(-1);
     expect(draft?.editedByRep).toBe(true);
     expect(draft?.sentences.map((s) => s.source)).toEqual([
-      "F1",
       "F4",
+      "F2",
       "P1",
       "rep",
       "rep",
@@ -567,6 +581,7 @@ it("keeps a record of who did what", async () => {
     "Gemini: Left out a line for AI tools",
     "Gemini: Found Owen Baptiste, Head of Finance, Fernhill Energy",
     "Gemini: Searched for “Owen Baptiste month-end close”",
+    "Gemini: Read a page",
     "Gemini: Found “His month-end close takes eleven days”",
     "Gemini: Finished looking. 1 finding",
     "Gemini: Read a page",
