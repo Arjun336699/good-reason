@@ -3,15 +3,16 @@ import {
   GoogleGenAI,
   type Interactions,
 } from "@google/genai";
+import { EnvHttpProxyAgent } from "undici";
 import { z } from "zod";
-import { type Cost, costOf, NOTHING, plus } from "./cost";
+import { type Cost, costOf, costOfSearches, NOTHING, plus } from "./cost";
 import { completeItems } from "./partial-json";
 import type { EventBody } from "./types";
 
 /**
  * The only file that talks to Gemini. Every AI step asks one question and gets back JSON
  * that fits its schema. Searches run and pages open on Google's side. What comes back from
- * that is which pages opened, and never the text on them.
+ * that is which searches worked and which pages opened, and never what they said.
  */
 
 export type Activity = Extract<
@@ -32,12 +33,15 @@ type Question<Schema extends z.ZodType> = {
    */
   list?: { key: string; onItem: (item: unknown, index: number) => void };
   onActivity?: (activity: Activity) => void;
+  /** Called with what went wrong, right before it asks once more. */
+  onRetry?: (why: string) => void;
   signal?: AbortSignal;
 };
 
 export type Answer<T> = {
   value: T;
-  /** The addresses of the pages that opened. */
+  /** The searches that worked, and the addresses of the pages that opened. */
+  searched: string[];
   opened: string[];
   cost: Cost;
 };
@@ -62,28 +66,49 @@ export const model = () => process.env.GEMINI_MODEL || "gemini-3.1-flash-lite";
 export const hasKey = () => Boolean(process.env.GEMINI_API_KEY);
 
 const TOOLS = {
-  /** Search with Google, and open what it finds. */
-  search: [{ type: "google_search" }, { type: "url_context" }],
-  /** Open only the page that the question names. */
+  /** Search with Google. Only extracts of the pages come back. */
+  search: [{ type: "google_search" }],
+  /** Open the page that the question names. */
   page: [{ type: "url_context" }],
 } satisfies Record<string, Interactions.Tool[]>;
 
 /** Thinking counts too. */
 const MAX_TOKENS = 32_000;
-/** Together with HAND_OVER_AFTER_MS this stays under the five minutes a server gets. */
+/**
+ * The most that one question may take, with every try. Together with HAND_OVER_AFTER_MS
+ * this stays under the five minutes a server gets.
+ */
 const TIMEOUT_MS = 140_000;
+/**
+ * About one call in twenty goes silent, and the same question gets an answer in seconds
+ * when it is asked again. So this is how long each try waits for the next sign of life.
+ */
+const SILENCE_MS = [25_000, 40_000, 50_000];
 const RETRY_AFTER_MS = [1_500, 5_000];
 
+/** A connection for each question, so that one that hangs can't hold up the others. */
+const dispatcher = new EnvHttpProxyAgent({ allowH2: false, pipelining: 0 });
+
 let client: GoogleGenAI | undefined;
+const connect = () =>
+  new GoogleGenAI({
+    apiKey: process.env.GEMINI_API_KEY,
+    httpOptions: {
+      // Node's fetch takes a dispatcher. The types only know the browser's.
+      fetch: (input, init) =>
+        fetch(input, { ...init, dispatcher } as RequestInit),
+    },
+  });
 
 /** A dropped connection or half an answer is worth another try. A wrong key isn't. */
 export async function ask<Schema extends z.ZodType>(
   question: Question<Schema>,
 ): Promise<Answer<z.infer<Schema>>> {
+  const timeout = AbortSignal.timeout(TIMEOUT_MS);
   let spent = NOTHING;
   for (let attempt = 0; ; attempt++) {
     try {
-      const answer = await askOnce(question);
+      const answer = await askOnce(question, SILENCE_MS[attempt], timeout);
       return { ...answer, cost: plus(spent, answer.cost) };
     } catch (error) {
       if (!(error instanceof GeminiProblem)) throw error;
@@ -91,23 +116,29 @@ export async function ask<Schema extends z.ZodType>(
       error.cost = spent;
       const wait = RETRY_AFTER_MS[attempt];
       if (!error.worthRetrying || wait === undefined) throw error;
+      question.onRetry?.(error.message);
       await new Promise((resolve) => setTimeout(resolve, wait));
     }
   }
 }
 
-async function askOnce<Schema extends z.ZodType>({
-  system,
-  prompt,
-  schema,
-  effort,
-  web,
-  list,
-  onActivity,
-  signal,
-}: Question<Schema>): Promise<Answer<z.infer<Schema>>> {
-  client ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+async function askOnce<Schema extends z.ZodType>(
+  {
+    system,
+    prompt,
+    schema,
+    effort,
+    web,
+    list,
+    onActivity,
+    signal,
+  }: Question<Schema>,
+  silenceMs: number,
+  timeout: AbortSignal,
+): Promise<Answer<z.infer<Schema>>> {
+  client ??= connect();
 
+  const searched: string[] = [];
   const opened: string[] = [];
   /** What it is doing right now, by position. Each step comes in pieces. */
   const steps = new Map<number, Interactions.Step>();
@@ -117,10 +148,18 @@ async function askOnce<Schema extends z.ZodType>({
   let text = "";
   let sent = 0;
   let status: string | undefined;
-  // Given a signal, the library forgets its own timeout. So the timeout is a signal too.
-  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+
+  const silence = new AbortController();
+  let waiting: NodeJS.Timeout | undefined;
+  const listen = () => {
+    clearTimeout(waiting);
+    waiting = setTimeout(() => silence.abort(), silenceMs);
+  };
+  // Given a signal, the library forgets its own timeout. So every limit is a signal.
+  const limits = [silence.signal, timeout, ...(signal ? [signal] : [])];
 
   try {
+    listen();
     const events = await client.interactions.create(
       {
         model: model(),
@@ -140,10 +179,11 @@ async function askOnce<Schema extends z.ZodType>({
         // Google would otherwise keep the question and the answer.
         store: false,
       },
-      { signal: signal ? AbortSignal.any([signal, timeout]) : timeout },
+      { signal: AbortSignal.any(limits) },
     );
 
     for await (const event of events) {
+      listen();
       switch (event.event_type) {
         case "step.start":
           steps.set(event.index, event.step);
@@ -164,7 +204,7 @@ async function askOnce<Schema extends z.ZodType>({
           }
           break;
         case "step.stop":
-          report(steps.get(event.index), queries, opened, onActivity);
+          report(steps.get(event.index), queries, searched, opened, onActivity);
           break;
         case "interaction.completed": {
           const { interaction } = event;
@@ -182,16 +222,28 @@ async function askOnce<Schema extends z.ZodType>({
     if (status === undefined) throw new StreamError();
     if (status === "failed") throw new StreamError({ code: "api_error" });
   } catch (error) {
+    // Nobody says what a call cost that broke off. Its searches are most of it.
+    if (cost === NOTHING) {
+      cost = costOfSearches([...queries.values()].flat().length);
+    }
+    if (silence.signal.aborted) {
+      throw new GeminiProblem("Gemini went silent.", cost, true);
+    }
+    if (timeout.aborted) {
+      throw new GeminiProblem("Gemini takes too long right now.", cost);
+    }
     // Google stops an answer that comes too close to published text, and quotes can.
     if (!(error instanceof StreamError) || error.code !== "recitation") {
       throw explain(error, cost);
     }
+  } finally {
+    clearTimeout(waiting);
   }
   const value = status === "completed" ? readAnswer(text, schema) : undefined;
   if (value === undefined) {
     throw new Unanswered("Gemini's answers came back incomplete.", cost, true);
   }
-  return { value, opened, cost };
+  return { value, searched, opened, cost };
 }
 
 /** Why a page didn't open, by the status that the API gives. */
@@ -204,6 +256,7 @@ const PAGE_PROBLEMS: Record<string, string> = {
 function report(
   step: Interactions.Step | undefined,
   queries: Map<string, string[]>,
+  searched: string[],
   opened: string[],
   tell: Question<z.ZodType>["onActivity"],
 ) {
@@ -214,6 +267,7 @@ function report(
   } else if (step?.type === "google_search_result") {
     const problem = step.is_error ? "The search didn't work" : null;
     for (const query of queries.get(step.call_id) ?? []) {
+      if (!problem) searched.push(query);
       tell?.({ kind: "searched", query, problem });
     }
     for (const { search_suggestions: html } of step.result ?? []) {

@@ -11,7 +11,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { hostOf, linkToQuote } from "@/process/rules/text";
+import { linkToQuote, siteOf } from "@/process/rules/text";
 import { isGoing, type Person, type RunSummary } from "@/process/types";
 import type { RunForScreen } from "@/server/run-for-screen";
 import { day, duration, isDue, money } from "../format";
@@ -160,7 +160,7 @@ function Confirmed({ person }: { person: Person }) {
           <PageLink
             url={linkToQuote(source.url, source.checked ? source.quote : null)}
           >
-            {hostOf(source.url)}
+            {siteOf(source.url, source.site)}
           </PageLink>
         </span>
       )}

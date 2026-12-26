@@ -56,7 +56,7 @@ describe("the happy path", () => {
     const { view } = await start(prospect("Dana Whitlock", "Corvane Foods"));
     const links = view.suggestions.map(({ html }) => html).join();
     const searches = view.activity.filter((a) => a.kind === "search");
-    expect(new Set(searches.map((a) => a.step)).size).toBe(2);
+    expect(new Set(searches.map((a) => a.step)).size).toBe(3);
     for (const { text } of searches) expect(links).toContain(`>${text}</a>`);
   });
 
@@ -109,7 +109,7 @@ describe("the happy path", () => {
 
   it("counts the cost of every call", async () => {
     const { id, run } = await start(prospect("Dana Whitlock", "Corvane Foods"));
-    // The page about her job and the three pages with quotes are each read twice.
+    // The page about her job and the three with quotes are opened. One doesn't let us in.
     expect(requests.map((r) => r.step)).toEqual([
       "person",
       "copy",
@@ -117,14 +117,15 @@ describe("the happy path", () => {
       "copy",
       "copy",
       "copy",
+      "copy_from_search",
       "reason",
       "draft",
       "draft",
       "cold_read",
     ]);
-    // 10 calls of 9,000 tokens in and 700 out, plus 4 searches.
+    // 11 calls of 9,000 tokens in and 700 out, plus 6 searches.
     const call = (9000 * 0.25 + 700 * 1.5) / 1_000_000;
-    expect(run.costUsd).toBeCloseTo(10 * call + 4 * 0.014, 5);
+    expect(run.costUsd).toBeCloseTo(11 * call + 6 * 0.014, 5);
     const byStep = costsOf(await eventsAfter(id, 0));
     expect(byStep.map(([step]) => step)).toEqual([
       "person",
@@ -247,7 +248,7 @@ describe("edge case: the loudest news is bad news", () => {
   });
 
   it("warns the rep even when nobody could confirm it", async () => {
-    goWrong("news", "first_page_is_closed");
+    goWrong("news", "first_page_is_gone");
     const { run, view } = await start(
       prospect("Priyanka Raman", "Northgate Retail", "COO"),
     );
@@ -557,12 +558,13 @@ it("keeps a record of who did what", async () => {
     "Code: Checked our records. Not on the do-not-write list, and nobody here is in touch",
     "Gemini: Searched for “Owen Baptiste Fernhill Energy”",
     "Gemini: Read a page",
+    "Gemini: Left out a line for AI tools",
     "Gemini: Found Owen Baptiste, Head of Finance, Fernhill Energy",
     "Gemini: Searched for “Owen Baptiste month-end close”",
-    "Gemini: Read a page",
     "Gemini: Found “His month-end close takes eleven days”",
-    "Gemini: Left out a line for AI tools",
     "Gemini: Finished looking. 1 finding",
+    "Gemini: Read a page",
+    "Gemini: Left out a line for AI tools",
     "Code: Found the quote for “His month-end close takes eleven days” again, word for word",
     "Code: Gave “His month-end close takes eleven days” 10 of 10 points",
     "Code: Picked “His month-end close takes eleven days” as the reason to write",

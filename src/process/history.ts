@@ -1,4 +1,5 @@
 import { MOST_POINTS } from "./rules/score";
+import { siteOf } from "./rules/text";
 import type { Finding, RunEvent, Step } from "./types";
 
 /**
@@ -10,10 +11,13 @@ export type Entry = {
   at: string;
   who: "Gemini" | "Code" | "You";
   what: string;
-  url: string | null;
+  /** The page it is about, and what to call it. */
+  page: { url: string; site: string } | null;
 };
 
-type Line = Pick<Entry, "who" | "what"> & { url?: string | null };
+type Line = Pick<Entry, "who" | "what"> & Partial<Pick<Entry, "page">>;
+/** A page, as the events name it. */
+type Place = { url: string | null; site?: string } | null;
 
 export function historyOf(events: RunEvent[]): Entry[] {
   const findings = new Map<string, Finding>();
@@ -23,7 +27,7 @@ export function historyOf(events: RunEvent[]): Entry[] {
     // What comes right after an answer only carries it out.
     const answered = events[index - 1]?.body.kind === "answer";
     const line = describe(event, findings, answered);
-    return line ? [{ seq, at, url: null, ...line }] : [];
+    return line ? [{ seq, at, page: null, ...line }] : [];
   });
 }
 
@@ -37,16 +41,22 @@ export function costsOf(events: RunEvent[]): [Step, number][] {
   return [...costs];
 }
 
-const gemini = (what: string, url?: string | null): Line => ({
+/** How many searches those costs hold. Google charges for them one by one. */
+export function searchesIn(events: RunEvent[]): number {
+  return events.reduce(
+    (sum, { body }) => sum + (body.kind === "cost" ? body.cost.searches : 0),
+    0,
+  );
+}
+
+const gemini = (what: string, place: Place = null): Line => ({
   who: "Gemini",
   what,
-  url,
+  page: place?.url
+    ? { url: place.url, site: siteOf(place.url, place.site) }
+    : null,
 });
-const code = (what: string, url?: string | null): Line => ({
-  who: "Code",
-  what,
-  url,
-});
+const code = (what: string): Line => ({ who: "Code", what });
 const you = (what: string): Line => ({ who: "You", what });
 
 function describe(
@@ -70,32 +80,35 @@ function describe(
     case "page":
       return gemini(
         body.problem ? `Couldn't read a page. ${body.problem}` : "Read a page",
-        body.url,
+        body,
       );
+    case "asked_again":
+      return code(`Asked again. ${body.why}`);
     case "person":
       return answered
         ? null
-        : gemini(`Found ${listed(body.person)}`, body.person.source?.url);
+        : gemini(`Found ${listed(body.person)}`, body.person.source);
     case "prospect":
       return body.why
         ? code(`Went on with ${listed(body.prospect)}. ${body.why}`)
         : null;
     case "question":
       return code(`Stopped to ask. ${body.question.title}`);
-    case "finding":
-      return gemini(`Found ${quoted(body.finding.title)}`, body.finding.url);
+    case "finding": {
+      const { title, url, publisher } = body.finding;
+      return gemini(`Found ${quoted(title)}`, { url, site: publisher });
+    }
     case "proof": {
-      const { id, ok, problem } = body.proof;
+      const { id, ok, problem, fromGoogle } = body.proof;
       return code(
         ok
-          ? `Found the quote for ${title(id)} again, word for word`
+          ? `Found the quote for ${title(id)} again, word for word${fromGoogle ? ", in what Google shows of the page" : ""}`
           : `Dropped ${title(id)}. ${problem}`,
       );
     }
     case "trap": {
-      const { url } = body.trap;
-      return url
-        ? gemini("Left out a line for AI tools", url)
+      return body.trap.url
+        ? gemini("Left out a line for AI tools", body.trap)
         : code("Left out a line for AI tools in the pasted text");
     }
     case "judged": {

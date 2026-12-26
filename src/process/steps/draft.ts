@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Playbook } from "@/playbook/types";
+import type { Playbook, ProofPoint } from "@/playbook/types";
 import { breakIntoParagraphs, greeting } from "../letter";
 import { describeAge } from "../rules/dates";
 import type {
@@ -23,47 +23,67 @@ import { hasStarted, jobOf } from "./person";
 
 const SentenceAnswer = z.object({
   text: z.string(),
-  source: z
-    .string()
-    .nullable()
-    .describe(
-      "The id of the finding (F…) or proof point (P…) this sentence rests on. Null only if it states no fact, such as the closing question.",
-    ),
+  source: z.string().nullable(),
 });
 
-export const DraftAnswer = z.object({
-  subject: z.string().describe("2 to 6 words, lower case is fine"),
-  sentences: z
-    .array(SentenceAnswer)
-    .describe(
-      "The email body, one entry per sentence. No greeting, no sign-off.",
-    ),
-});
-export type DraftAnswer = z.infer<typeof DraftAnswer>;
+/** Only the sources in the prompt can be named, so that no answer makes one up. */
+export const draftAnswer = (brief: DraftBrief, playbook: Playbook) =>
+  z.object({
+    subject: z.string().describe("2 to 6 words, lower case is fine"),
+    sentences: z
+      .array(
+        SentenceAnswer.extend({
+          source: z
+            .enum([
+              brief.reason.id,
+              ...brief.others.map(({ id }) => id),
+              ...proofsFor(brief, playbook).map(({ id }) => id),
+            ])
+            .nullable()
+            .describe(
+              "The finding (F…) or proof point (P…) that the sentence states. Null for a guess and for a question, because they state nothing.",
+            ),
+        }),
+      )
+      .describe(
+        "The email body, one entry per sentence. No greeting, no sign-off.",
+      ),
+  });
+export type DraftAnswer = z.infer<ReturnType<typeof draftAnswer>>;
 
+/** A small model writes better from an exact recipe and one example than from good advice. */
 export function draftSystem(playbook: Playbook): string {
-  return `You write the first email from ${playbook.sender.name} at ${playbook.company} to someone who has never heard from us. They get dozens of sales emails a week and delete whatever looks automatic. A colleague reads your draft before anything is sent.
+  const { sender, company, whatWeDo, voice, proofs, neverSay } = playbook;
+  return `You write the first email from ${sender.name} at ${company} to someone who has never heard from us. They get dozens of sales emails a week and delete whatever looks automatic. A colleague reads your draft before anything is sent.
 
 What we do
-${playbook.whatWeDo}
+${whatWeDo}
 
 How we sound
-${playbook.voice}
+${voice}
 
-The email: 3 or 4 sentences, 50 to 80 words
-1. Open with the reason. Name the specific thing, the way a well-informed person would mention it in conversation. State it as a fact about them. Don't say that you saw, read or noticed it, and don't praise it.
-2. Say what that probably means for their work. This is the part that only someone who thought about them could write. It is a guess, so word it as one.
-3. One sentence about us, resting on one proof point. Say no more than the proof point says.
-4. End with one question they can answer in a line from their phone. Ask about their situation, not for a meeting.
+The email: four sentences, 50 to 80 words
+1. The reason to write, in plain words from its quote, with its name, place or number. State it as a fact about them. Don't say that you saw, read or noticed it, and don't praise it.
+2. "My guess is that …", and then one job that gets harder because of it. Call the job what the people who do it call it.
+3. One proof point, almost word for word. Never turn its numbers around.
+4. One question about sentence 1 that they can answer in a few words from their phone, best as "Is it … or …?" Don't ask for a meeting.
+
+An example for someone else. Learn the tone, and never take its facts.
+Subject: two new plants
+"Brakel is adding plants in Ohio and Poznan this spring. My guess is that each brings its own ledger, and the first few closes will mean a lot of matching by hand. ${proofs[0]?.text ?? whatWeDo} Will the new plants move to your system right away, or run on their own for a while?"
 
 Rules
 - What you say about them has to be in the quotes. The note under a quote only helps you to understand it. Never add a number, a name or a customer.
 - If they said it in public, you may name the place in a few words, as in "you told Fortune". Otherwise leave out how you know. Never sound as if you follow them around.
 - Put the timing in only if it matters, and never call something "recent" that isn't.
 - Short words, short sentences. No exclamation marks, no long dashes, no lists, no links.
-- Never use these phrases: ${playbook.neverSay.join("; ")}.
+- These words sound like an ad, so don't use them: ${LIKE_AN_AD}.
+- Never use these phrases: ${neverSay.join("; ")}.
 - The subject line is what a colleague would type: a few plain words about their topic, not about us.`;
 }
+
+const LIKE_AN_AD =
+  "demands, volume, workflow, architecture, operational, efficiency, friction, bottleneck, capacity, burden, landscape, ensure, drive, integrate";
 
 export type DraftBrief = {
   person: Person;
@@ -78,6 +98,15 @@ export type DraftBrief = {
   requests: string[];
 };
 
+/** The proof points that fit the problem, or all of them if none does. */
+function proofsFor(
+  { judgement: { problemId } }: DraftBrief,
+  { proofs }: Playbook,
+): ProofPoint[] {
+  const fitting = proofs.filter((p) => p.problemIds.includes(problemId ?? ""));
+  return fitting.length > 0 ? fitting : proofs;
+}
+
 export function draftPrompt(
   brief: DraftBrief,
   playbook: Playbook,
@@ -85,9 +114,7 @@ export function draftPrompt(
 ): string {
   const { person, reason, judgement, others, caution, request } = brief;
   const problem = playbook.problems.find((p) => p.id === judgement.problemId);
-  const proofs = playbook.proofs.filter(
-    (p) => !judgement.problemId || p.problemIds.includes(judgement.problemId),
-  );
+  const proofs = proofsFor(brief, playbook);
   const parts = [
     `Today is ${today.toISOString().slice(0, 10)}.`,
     `To: ${person.name}, ${jobOf(person, today)}`,
@@ -99,14 +126,14 @@ export function draftPrompt(
     others.length
       ? `Background you may lean on, but don't open with\n${others.map((f) => describe(f, today)).join("\n\n")}`
       : "",
-    playbook.proofs.length
-      ? `Proof points about us. Use one at most.\n${(proofs.length ? proofs : playbook.proofs).map((p) => `${p.id}: ${p.text}`).join("\n")}`
+    proofs.length
+      ? `Proof points about us. Use one at most.\n${proofs.map((p) => `${p.id}: ${p.text}`).join("\n")}`
       : "We have no proof points. Say in one plain sentence what we do, and claim no results.",
     caution
       ? `Careful: ${caution.news.map((n) => n.what).join("; ")}. This is hard news for them. Don't mention it or hint at it, and don't use these words: ${caution.avoid.join(", ")}.`
       : "",
     request
-      ? `The rep read the version below and asks: "${request.text}"\nDo what they ask, within the rules.\n${request.previous ? showDraft(request.previous) : ""}`
+      ? `The rep read the version below and asks: "${request.text}"\nDo what they ask, even if the email then has more or fewer sentences. The rules still count.\n${request.previous ? showDraft(request.previous) : ""}`
       : "",
   ];
   return parts.filter(Boolean).join("\n\n");
@@ -138,11 +165,15 @@ function showDraft(draft: Pick<Draft, "subject" | "sentences">): string {
   return `Subject: ${draft.subject}\n${draft.sentences.map((s) => s.text).join(" ")}`;
 }
 
+const A_GUESS = /\b(?:my guess|i['’]d guess|i imagine|i expect|probably)\b/i;
+
 /** Null for anything that isn't a sentence. Gemini may still be writing the rest. */
 export function toSentence(raw: unknown): Sentence | null {
   const { data } = SentenceAnswer.safeParse(raw);
   const text = data?.text.trim();
-  return data && text ? { text, source: data.source?.trim() || null } : null;
+  if (!data || !text) return null;
+  // No source says what we only guess, whatever Gemini names as one.
+  return { text, source: A_GUESS.test(text) ? null : data.source };
 }
 
 export function toSentences(answer: DraftAnswer): Sentence[] {
@@ -184,7 +215,7 @@ export const ColdReadAnswer = z.object({
     .string()
     .nullable()
     .describe(
-      "The claim that says more than its source, quoted, with the reason in one short sentence. Null if none.",
+      "The claim from the list that says more than its source, quoted, with the reason in one short sentence. Null if none.",
     ),
   to_fix: z
     .string()
@@ -197,7 +228,7 @@ export type ColdReadAnswer = z.infer<typeof ColdReadAnswer>;
 
 export const coldReadSystem = `You are the person this email is addressed to. You don't know the sender. You read it between two meetings, on your phone, and you have seen a thousand sales emails.
 
-Answer honestly, not kindly. Most cold emails could go to anyone. Then compare each claim with its source, as a careful colleague of the sender would. A claim goes too far if it is stronger, wider or more certain than the source. A guess about what the news means for your work is fine, as long as it is worded as a guess and you could nod at it.`;
+Answer honestly, not kindly. Most cold emails could go to anyone. Then compare each claim on the list with its source, as a careful colleague of the sender would. A claim goes too far if it is stronger, wider or more certain than the source. Sentences that aren't on the list claim nothing. A guess is fine as long as you could nod at it, and so is a question.`;
 
 export function coldReadPrompt(
   { person, reason, others, requests }: DraftBrief,
@@ -232,7 +263,7 @@ Subject: ${draft.subject}
 ${greeting(person)}
 ${draft.sentences.map((s) => s.text).join(" ")}
 
-What the claims rest on
+The claims, and what each one rests on
 ${claims.join("\n")}${requests.map((text) => `\n- The sender asked for this change, and may know things first-hand: "${text}"`).join("")}`;
 }
 

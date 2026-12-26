@@ -43,6 +43,8 @@ export type Prospect = {
 
 export type Source = {
   url: string;
+  /** What the site is called. Google's links to what it found don't show where they lead. */
+  site?: string;
   quote: string | null;
   /** True only when code found the quote in a second reading of the page. */
   checked: boolean;
@@ -79,6 +81,8 @@ export type Proof = {
   ok: boolean;
   /** Why the finding was dropped, in plain words. */
   problem: string | null;
+  /** The site keeps AI tools out, so Google's copy of the page had to do. */
+  fromGoogle?: true;
   /** Nobody could confirm the words. Bad news still calls for care then, without any proof. */
   unconfirmed?: true;
   /** Where the date was confirmed. "none" means nobody could confirm it. */
@@ -123,7 +127,7 @@ export type Caution = {
 };
 
 /** Words for AI tools, on a page or, without a url, in what the rep pasted. */
-export type Trap = { url: string | null; quote: string };
+export type Trap = { url: string | null; site?: string; quote: string };
 
 export type Sentence = {
   text: string;
@@ -168,6 +172,7 @@ export type QuestionOption = {
   label: string;
   detail: string;
   url: string | null;
+  site?: string;
 };
 
 export type Question = {
@@ -212,7 +217,9 @@ export type EventBody =
   | { kind: "searched"; query: string; problem: string | null }
   /** Google's own links for a search. Whoever shows what it found has to show these too. */
   | { kind: "suggestions"; html: string }
-  | { kind: "page"; url: string; problem: string | null }
+  | { kind: "page"; url: string; site?: string; problem: string | null }
+  /** The last answer didn't come, or was no good, so the same question went out again. */
+  | { kind: "asked_again"; why: string }
   | { kind: "person"; person: Person }
   | { kind: "finding"; finding: Finding }
   | { kind: "proof"; proof: Proof }

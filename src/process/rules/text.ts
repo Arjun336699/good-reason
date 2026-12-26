@@ -75,24 +75,43 @@ export function openingOf(quote: string): string {
 const MIN_QUOTE_WORDS = 4;
 /** In letters. "…" may skip a sentence or two, but not tie together two ends of a page. */
 const MOST_SKIPPED = 300;
+/** Room for “, she told the audience.” between two sentences. Few mark that with "…". */
+const WHO_SAID_IT = 60;
+const NEXT_SENTENCE = /(?<=[.!?,]["”'’]?)\s+(?=["“'‘]?\p{Lu})/u;
+
+/** The words of a quote in pieces, each with how much of the page may lie before it. */
+function piecesOf(quote: string): { words: string; skips: number }[] {
+  return quote
+    .split(GAP)
+    .flatMap((part) =>
+      part.split(NEXT_SENTENCE).map((sentence, index) => ({
+        words: wordsOnly(sentence),
+        skips: index === 0 ? MOST_SKIPPED : WHO_SAID_IT,
+      })),
+    )
+    .filter(({ words }) => words);
+}
 
 /** True when every word of the quote is on the page, next to each other and in order. */
 export function quoteIsOnPage(quote: string, page: string): boolean {
-  const words = ` ${wordsOnly(page)} `;
-  // A quote may skip words with "…". Each part must then be on the page, close together.
-  const [first, ...rest] = quote.split(GAP).map(wordsOnly).filter(Boolean);
+  const text = ` ${wordsOnly(page)} `;
+  const [first, ...rest] = piecesOf(quote);
   if (!first) return false;
-  if ([first, ...rest].join(" ").split(" ").length < MIN_QUOTE_WORDS) {
-    return false;
-  }
+  const all = [first, ...rest].map(({ words }) => words).join(" ");
+  if (all.split(" ").length < MIN_QUOTE_WORDS) return false;
 
-  const find = (part: string, from: number) => words.indexOf(` ${part} `, from);
-  for (let at = find(first, 0); at !== -1; at = find(first, at + 1)) {
-    let end = at + first.length + 1;
-    const complete = rest.every((part) => {
-      const next = find(part, end);
-      if (next === -1 || next - end > MOST_SKIPPED) return false;
-      end = next + part.length + 1;
+  const find = (words: string, from: number) =>
+    text.indexOf(` ${words} `, from);
+  for (
+    let at = find(first.words, 0);
+    at !== -1;
+    at = find(first.words, at + 1)
+  ) {
+    let end = at + first.words.length + 1;
+    const complete = rest.every(({ words, skips }) => {
+      const next = find(words, end);
+      if (next === -1 || next - end > skips) return false;
+      end = next + words.length + 1;
       return true;
     });
     if (complete) return true;
@@ -154,6 +173,12 @@ export function hostOf(url: string): string {
   } catch {
     return url;
   }
+}
+
+/** What to call a page on screen. Google's own links don't show where they lead. */
+export function siteOf(url: string, name = "the page"): string {
+  const host = hostOf(url);
+  return host === "vertexaisearch.cloud.google.com" ? name : host;
 }
 
 /** Same page, whatever the protocol, "www." or trailing slash. */

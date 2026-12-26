@@ -21,15 +21,16 @@ import { addDays } from "./rules/dates";
 import { checkDraft } from "./rules/draft-checks";
 import { LOOK_AGAIN_DAYS } from "./rules/score";
 import { pageKey } from "./rules/text";
+import { lineForAi } from "./rules/traps";
 import { type RunState, requestsIn, type Stage } from "./state";
-import { copyFrom } from "./steps/copy";
+import { type Copied, copyFrom, type ToCopy } from "./steps/copy";
 import {
   ColdReadAnswer,
   coldReadChecks,
   coldReadPrompt,
   coldReadSystem,
-  DraftAnswer,
   type DraftBrief,
+  draftAnswer,
   draftPrompt,
   draftSystem,
   problemsOf,
@@ -46,7 +47,6 @@ import {
   newsSystem,
   pastedOnlyPrompt,
   toFinding,
-  trapsIn,
 } from "./steps/news";
 import {
   basisOf,
@@ -62,7 +62,8 @@ import {
   findCaution,
   judge,
   pickReason,
-  ReasonAnswer,
+  type ReasonAnswer,
+  reasonAnswer,
   reasonPrompt,
   reasonSystem,
   worthJudging,
@@ -232,7 +233,11 @@ function askAndCount(
     question: Parameters<typeof ask<Schema>>[0],
   ): Promise<Answer<z.infer<Schema>>> => {
     try {
-      const answer = await ask({ ...question, signal });
+      const answer = await ask({
+        ...question,
+        signal,
+        onRetry: (why) => log.add(step, { kind: "asked_again", why }),
+      });
       await count(answer.cost);
       return answer;
     } catch (error) {
@@ -289,7 +294,7 @@ async function person(work: Work): Promise<Result> {
   });
   let decision = decidePerson(prospect, value);
   const basis = basisOf(prospect, decision);
-  const copied = basis && (await copyFrom(basis, work.ask));
+  const copied = basis && (await secondReading(work, "person", basis));
   if (copied) decision = confirm(decision, copied);
 
   if (decision.question) {
@@ -353,7 +358,7 @@ async function news(work: Work): Promise<Result> {
   };
 
   log.add("news", { kind: "step_started", keep: pastedOnly });
-  const answer = await work.ask({
+  const { value } = await work.ask({
     system: newsSystem(playbook),
     prompt: pastedOnly
       ? pastedOnlyPrompt(who, prospect.note, today)
@@ -365,10 +370,12 @@ async function news(work: Work): Promise<Result> {
     onActivity: (activity) => log.add("news", activity),
   });
   // What came in on the way may have been a first version. This is the last one.
-  answer.value.findings.forEach(take);
-  const findings = found.slice(0, answer.value.findings.length).filter(Boolean);
-  for (const trap of trapsIn(answer, prospect.note))
-    log.add("news", { kind: "trap", trap });
+  value.findings.forEach(take);
+  const findings = found.slice(0, value.findings.length).filter(Boolean);
+  const forAi = lineForAi(prospect.note);
+  if (forAi) {
+    log.add("news", { kind: "trap", trap: { url: null, quote: forAi } });
+  }
   log.add("news", {
     kind: "step_finished",
     result:
@@ -397,9 +404,9 @@ async function proof(work: Work): Promise<Result> {
     ({ id }) => !state.proofs.some((p) => p.id === id),
   );
   const proofs: Proof[] = [];
-  const check = (findings: Finding[], text: string | null) => {
+  const check = (findings: Finding[], copied: Parameters<typeof prove>[2]) => {
     for (const finding of findings) {
-      const proof = prove(finding, who, text, today);
+      const proof = prove(finding, who, copied, today);
       proofs.push(proof);
       log.add("proof", { kind: "proof", proof });
     }
@@ -410,10 +417,13 @@ async function proof(work: Work): Promise<Result> {
   const pages = Map.groupBy(open, ({ url }) => url && pageKey(url));
   const looks = await Promise.allSettled(
     [...pages.values()].map(async (findings) => {
-      const { url } = findings[0];
-      if (url === null) return check(findings, prospect.note);
+      const { url, publisher: site } = findings[0];
+      if (url === null) {
+        return check(findings, { text: prospect.note, fromGoogle: false });
+      }
       const quotes = findings.map(({ quote }) => quote);
-      check(findings, await copyFrom({ url, quotes, who }, work.ask));
+      const page = { url, site, quotes, who };
+      check(findings, await secondReading(work, "proof", page));
     }),
   );
   const broken = looks.find((look) => look.status === "rejected");
@@ -438,12 +448,12 @@ async function reason(work: Work): Promise<Result> {
   const findings = worthJudging(state.findings, state.proofs);
   log.add("reason", { kind: "step_started" });
 
-  let answer: ReasonAnswer = { findings: [], words_to_avoid: [] };
+  let answer: ReasonAnswer = { findings: {}, words_to_avoid: [] };
   if (findings.length > 0) {
     ({ value: answer } = await work.ask({
       system: reasonSystem(playbook),
       prompt: reasonPrompt(who, findings, state.proofs, today),
-      schema: ReasonAnswer,
+      schema: reasonAnswer(findings, playbook),
       effort: "medium",
     }));
   }
@@ -576,7 +586,7 @@ async function write(
   const { value } = await work.ask({
     system: draftSystem(playbook),
     prompt,
-    schema: DraftAnswer,
+    schema: draftAnswer(brief, playbook),
     effort: "medium",
     list: {
       key: "sentences",
@@ -627,6 +637,23 @@ async function write(
 const failures = (d: Draft) => d.checks.filter((check) => !check.ok).length;
 
 // Shared
+
+/** Has a page read once more, and shows any line on it that tries to steer AI tools. */
+async function secondReading(
+  { ask, log }: Work,
+  step: Step,
+  page: ToCopy,
+): Promise<Copied | null> {
+  const copied = await copyFrom(page, ask, (activity) =>
+    log.add(step, activity),
+  );
+  const [quote] = copied?.forAi ?? [];
+  if (quote) {
+    const { url, site } = page;
+    log.add(step, { kind: "trap", trap: { url, site, quote } });
+  }
+  return copied;
+}
 
 function known(who: Person | null): Person {
   if (!who) throw new Error("This stage needs to know who the person is");

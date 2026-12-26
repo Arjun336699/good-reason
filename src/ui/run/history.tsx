@@ -1,10 +1,9 @@
 "use client";
 
 import { Fragment, useState } from "react";
-import { costsOf, type Entry, historyOf } from "@/process/history";
-import { hostOf } from "@/process/rules/text";
-import type { Step } from "@/process/types";
-import { money } from "../format";
+import { costsOf, type Entry, historyOf, searchesIn } from "@/process/history";
+import type { RunEvent } from "@/process/types";
+import { count, money } from "../format";
 import { STEP_NAMES } from "../words";
 import { PageLink } from "./evidence";
 import type { FollowedRun } from "./use-run";
@@ -24,21 +23,25 @@ export function History({ run }: { run: FollowedRun }) {
       {open && (
         <div className="mt-3 animate-arrive rounded-sheet bg-sheet px-4 py-3 text-small shadow-sheet sm:px-6 sm:py-4">
           <Entries entries={historyOf(run.happened)} />
-          <Costs costs={costsOf(run.happened)} />
+          <Costs events={run.happened} />
         </div>
       )}
     </details>
   );
 }
 
-function Costs({ costs }: { costs: [Step, number][] }) {
+function Costs({ events }: { events: RunEvent[] }) {
+  const costs = costsOf(events);
   if (costs.length === 0) return null;
   const each = costs.map(
     ([step, usd]) => `${STEP_NAMES[step].toLowerCase()} ${money(usd)}`,
   );
+  const searches = searchesIn(events);
   return (
     <p className="mt-3 border-t border-rule pt-3 text-ink-2">
       The cost by step: {each.join(", ")}.
+      {searches > 0 &&
+        ` That is with ${count(searches, "search", "searches")} at full price. Google gives away the first 5,000 of a month.`}
     </p>
   );
 }
@@ -53,7 +56,7 @@ function Entries({ entries }: { entries: Entry[] }) {
   let day = "";
   return (
     <ol>
-      {entries.map(({ seq, at, who, what, url }) => {
+      {entries.map(({ seq, at, who, what, page }) => {
         const on = new Date(at).toLocaleDateString("en-GB", {
           day: "numeric",
           month: "long",
@@ -73,10 +76,10 @@ function Entries({ entries }: { entries: Entry[] }) {
               <span className={LOOKS[who]}>{who}</span>
               <span className="min-w-0 break-words">
                 {what}
-                {url && (
+                {page && (
                   <>
                     {" "}
-                    <PageLink url={url}>{hostOf(url)}</PageLink>
+                    <PageLink url={page.url}>{page.site}</PageLink>
                   </>
                 )}
               </span>

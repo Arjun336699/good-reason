@@ -23,7 +23,7 @@ it("keeps the draft away from all recent bad news, not only the latest", () => {
       label("F3", "legal_trouble"),
       label("F4", null),
     ],
-    { findings: [], words_to_avoid: ["claims"] },
+    { findings: {}, words_to_avoid: ["claims"] },
     TODAY,
   );
   expect(caution?.news.map((n) => n.findingId)).toEqual(["F2", "F1"]);

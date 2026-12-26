@@ -2,11 +2,13 @@ import { z } from "zod";
 import type { Playbook } from "@/playbook/types";
 import { ageInDays } from "../rules/dates";
 import { byStrength, CAUTION_DAYS, ruledOut, score } from "../rules/score";
-import { WORDS_TO_AVOID } from "../rules/sensitive";
+import { badNewsIn, WORDS_TO_AVOID } from "../rules/sensitive";
+import { wordsOnly } from "../rules/text";
 import type {
   Caution,
   Finding,
   Judgement,
+  Link,
   NoDraft,
   Person,
   Proof,
@@ -15,54 +17,79 @@ import { origin } from "./news";
 import { jobOf } from "./person";
 
 /**
- * Step 5. Which finding is a good reason to write? Gemini labels each proven finding.
- * It never sees a score. Code turns the labels into points and picks.
+ * Step 5. Which finding is a good reason to write? Gemini says what each one is about, and
+ * points to the words that show it. It never sees a score. Code checks those words, turns
+ * the labels into points and picks.
  */
 
-export const ReasonAnswer = z.object({
-  findings: z.array(
-    z.object({
-      id: z.string(),
-      about: z.enum(["said_it", "about_them", "their_team", "their_company"]),
-      problem_id: z
-        .string()
-        .nullable()
-        .describe("The one problem it touches, or null"),
-      link: z
-        .enum(["names_it", "makes_it_likely", "none"])
-        .describe(
-          "names_it: the source itself talks about this problem. makes_it_likely: an event that usually brings this problem within months. none: you would have to stretch.",
-        ),
-      why: z
-        .string()
-        .describe(
-          "For the rep: why this matters to this person now, in at most 20 plain words",
-        ),
-      off_limits: z
-        .enum([
-          "job_cuts",
-          "legal_trouble",
-          "money_trouble",
-          "security_breach",
-          "accident",
-          "scandal",
-          "health",
-          "family",
-          "politics",
-        ])
-        .nullable()
-        .describe(
-          "Set if opening a sales email with this would be in bad taste",
-        ),
-    }),
-  ),
-  words_to_avoid: z
-    .array(z.string())
+const NO_PROBLEM = "none";
+
+const Label = z.object({
+  bad_news: z
+    .enum([
+      "job_cuts",
+      "legal_trouble",
+      "money_trouble",
+      "security_breach",
+      "accident",
+      "scandal",
+      "health",
+      "family",
+      "politics",
+    ])
+    .nullable()
+    .describe("Set if opening a sales email with this would be in bad taste"),
+  about: z.enum(["said_it", "about_them", "their_team", "their_company"]),
+  problem_id: z.string(),
+  words: z
+    .string()
+    .nullable()
     .describe(
-      "If there is bad news: up to 6 words or short phrases that would read badly to this person right now. Otherwise empty.",
+      "The words in the quote that name this problem, or the work it is about, copied letter by letter. Null if the quote doesn't talk about it.",
+    ),
+  event: z
+    .enum([
+      "new_job",
+      "acquisition",
+      "expansion",
+      "reorganisation",
+      "new_system",
+      "hiring",
+    ])
+    .nullable()
+    .describe(
+      "What happened, if it is one of these. Null for anything else, such as results, awards, share buybacks or sponsorships.",
+    ),
+  why: z
+    .string()
+    .describe(
+      "For the rep: why this matters to this person now, in at most 20 plain words",
     ),
 });
-export type ReasonAnswer = z.infer<typeof ReasonAnswer>;
+type Label = z.infer<typeof Label>;
+
+/** The schema asks for each finding by its id, so that no answer can leave one out. */
+export function reasonAnswer(findings: Finding[], { problems }: Playbook) {
+  const ours = Label.extend({
+    problem_id: z
+      .enum([...problems.map(({ id }) => id), NO_PROBLEM])
+      .describe(`The one problem we solve that it touches, or "${NO_PROBLEM}"`),
+  });
+  return z.object({
+    findings: z.object(
+      Object.fromEntries(findings.map(({ id }) => [id, ours])),
+    ),
+    words_to_avoid: z
+      .array(z.string())
+      .describe(
+        "If there is bad news: up to 6 words or short phrases that would read badly to this person right now. Otherwise empty.",
+      ),
+  });
+}
+export type ReasonAnswer = {
+  findings: Record<string, Label>;
+  words_to_avoid: string[];
+};
 
 export function reasonSystem(playbook: Playbook): string {
   return `You judge findings about a person before a sales rep writes to them. For each one, say whether it has anything to do with a problem we solve, and whether it would be decent to open an email with it. A real person will get an email on the strength of your answer, so be strict.
@@ -76,10 +103,9 @@ ${playbook.problems.map((p) => `- ${p.id}: ${p.name}. ${p.signs}`).join("\n")}
 How to judge
 - Go by the quote, not by the title. The title was written by someone who wanted it to matter.
 - "Not confirmed" means that nobody could check those words. Such a finding can't become the reason to write. Judge it all the same, because bad news calls for care.
-- "names_it" needs the source itself to talk about the problem. A new job, a deal or good results are at most "makes_it_likely".
-- "none" is a common and useful answer.
-- "about" says whose story it is. Use "said_it" only for the person's own words.
-- Anything built on someone's bad day is off limits, also when we could help with it. That includes job cuts, lawsuits, breaches, missed results, and trouble with controls or audits.`;
+- Anything built on someone's bad day is bad news, also when we could help with it. That includes job cuts, lawsuits, breaches, missed results, and trouble with controls or audits.
+- Many findings touch no problem of ours. Saying so is a useful answer.
+- "about" says whose story it is. Use "said_it" only for the person's own words.`;
 }
 
 /** Everything proven, and what nobody could confirm, because it may be bad news. */
@@ -112,6 +138,16 @@ ${proven ? "Quote" : "Not confirmed"}: "${f.quote}"`;
   .join("\n\n")}`;
 }
 
+/** How a finding is tied to a problem we solve. Gemini's word for it isn't enough. */
+function linkOf({ quote }: Finding, { problem_id, words, event }: Label): Link {
+  if (problem_id === NO_PROBLEM) return "none";
+  const named = wordsOnly(words ?? "");
+  if (named && ` ${wordsOnly(quote)} `.includes(` ${named} `)) {
+    return "names_it";
+  }
+  return event ? "makes_it_likely" : "none";
+}
+
 export function judge(
   findings: Finding[],
   proofs: Proof[],
@@ -120,29 +156,29 @@ export function judge(
 ): Judgement[] {
   return findings
     .flatMap((finding): Judgement[] => {
-      const label = answer.findings.find((l) => l.id === finding.id);
-      const proof = proofs.find((p) => p.id === finding.id);
-      const about = label?.about ?? finding.about;
-      const link = label?.problem_id ? label.link : "none";
+      const { id, title, quote } = finding;
+      const proof = proofs.find((p) => p.id === id);
+      const label = answer.findings[id];
+      const link = linkOf(finding, label);
+      const offLimits = label.bad_news ?? badNewsIn(`${title}. ${quote}`);
+      // Without proof, a finding counts when it's bad news, and for nothing else.
+      if (!proof?.ok && !offLimits) return [];
       const points = score(
         finding,
-        { about, link },
+        { about: label.about, link },
         proof?.dateFrom !== "none",
         today,
       );
-      const offLimits = label?.off_limits ?? null;
-      const why = ruledOut(points, link, offLimits);
-      // Without proof, a finding counts when it's bad news, and for nothing else.
-      if (!proof?.ok && !offLimits) return [];
+      const problem = ruledOut(points, link, offLimits);
       return [
         {
-          id: finding.id,
-          problemId: label?.problem_id ?? null,
+          id,
+          problemId: label.problem_id === NO_PROBLEM ? null : label.problem_id,
           link,
-          why: label?.why ?? "",
+          why: label.why,
           offLimits,
           points,
-          ruledOut: proof?.ok ? why : `${why}. Nobody could confirm it`,
+          ruledOut: proof?.ok ? problem : `${problem}. Nobody could confirm it`,
         },
       ];
     })

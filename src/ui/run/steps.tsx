@@ -71,12 +71,15 @@ function StepRow({
         <p
           className={`text-small ${state === "stopped" || state === "failed" ? "text-stop" : "text-ink-2"}`}
         >
-          {state === "running" ? STEP_AT_WORK[step.id] : step.result}
+          {state === "running" ? atWork(step) : step.result}
         </p>
       </div>
     </li>
   );
 }
+
+const atWork = ({ id, trouble }: StepView) =>
+  trouble ? `${trouble} Asking again…` : STEP_AT_WORK[id];
 
 export function StepMark({ state }: { state: StepState }) {
   const base =
@@ -167,9 +170,7 @@ export function StepsInShort({
           </span>
         </span>
         <span className="block text-ink-2">
-          {reached.state === "running"
-            ? STEP_AT_WORK[reached.id]
-            : reached.result}
+          {reached.state === "running" ? atWork(reached) : reached.result}
         </span>
       </summary>
       <div className="px-4 pt-5">

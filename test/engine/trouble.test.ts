@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "@/process/actions";
 import { workOnDesk } from "@/process/engine";
-import { costsOf } from "@/process/history";
+import { costsOf, historyOf } from "@/process/history";
 import { buildView } from "@/process/view";
 import { db } from "@/store/db";
 import { createRun, eventsAfter, HEARTBEAT_MS, loadRun } from "@/store/runs";
@@ -61,6 +61,18 @@ describe("when Gemini has a bad day", () => {
     expect(view.activity.every((a) => a.ok !== null)).toBe(true);
   });
 
+  it("tells the rep why it asks again, until the next sign of life", async () => {
+    goWrong("person", "connection_drops");
+    const { id } = await start(dana);
+    const events = await eventsAfter(id, 0);
+    const again = events.findIndex(({ body }) => body.kind === "asked_again");
+    const troubleAfter = (n: number) =>
+      buildView(events.slice(0, n)).steps[1].trouble;
+    expect(troubleAfter(again)).toBeNull();
+    expect(troubleAfter(again + 1)).toBe("The connection to Gemini dropped.");
+    expect(troubleAfter(again + 2)).toBeNull();
+  });
+
   it("asks again when it was too busy to start", async () => {
     goWrong("person", "busy", 5);
     const { run } = await start(dana);
@@ -99,15 +111,47 @@ describe("the second reading of a page", () => {
     expect(prompt).not.toContain("nine thousand");
   });
 
-  it("is tried once more when Google stops it, and then goes without", async () => {
+  it("is tried once more when Google stops it", async () => {
     goWrong("copy", "recited");
-    const once = await start(dana);
-    expect(once.view.person?.source?.checked).toBe(true);
+    const { view } = await start(dana);
+    expect(view.person?.source?.checked).toBe(true);
+    expect(requests.slice(0, 4).map((r) => r.step)).toEqual([
+      "person",
+      "copy",
+      "copy",
+      "news",
+    ]);
+  });
 
+  it("asks Google when a site keeps AI tools out, and tells the rep", async () => {
+    const { id, view } = await start(dana);
+    const { proof } = view.findings.find((f) => f.finding.id === "F3") ?? {};
+    expect(proof).toMatchObject({ ok: true, fromGoogle: true });
+    expect(view.activity).toContainEqual(
+      expect.objectContaining({
+        text: "foodbusiness.example",
+        ok: false,
+        note: "The page is behind a paywall",
+      }),
+    );
+    const { prompt = "" } =
+      requests.find((r) => r.step === "copy_from_search") ?? {};
+    expect(prompt).toContain(
+      "- Corvane Foods Food Business Corvane Foods raised",
+    );
+    expect(prompt).not.toContain("private-label");
+    const record = historyOf(await eventsAfter(id, 0));
+    expect(record.map(({ what }) => what)).toContain(
+      "Found the quote for “Raised its outlook for the year” again, word for word, in what Google shows of the page",
+    );
+  });
+
+  it("does without when Google doesn't have the page either", async () => {
     goWrong("copy", "declined");
-    const never = await start(dana);
-    expect(never.run.status).toBe("ready");
-    expect(never.view.person?.source?.checked).toBe(false);
+    goWrong("copy_from_search", "declined");
+    const { run, view } = await start(dana);
+    expect(run.status).toBe("ready");
+    expect(view.person?.source?.checked).toBe(false);
   });
 
   it("starts again with the pages, and not with the search", async () => {
@@ -147,7 +191,7 @@ describe("the daily budget", () => {
   it("counts what it held when a run is stopped in the middle of an answer", async () => {
     vi.useFakeTimers({ toFake: ["setInterval"] });
     const before = await spent();
-    goWrong("person", "never_ends");
+    goWrong("person", "goes_silent");
     const id = await createRun(desk, prospect("Dana Whitlock"));
     const work = workOnDesk(desk);
     await vi.waitFor(() => expect(requests).toHaveLength(1));
