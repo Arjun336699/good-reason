@@ -8,24 +8,24 @@ export function SoFar({ runs }: { runs: RunSummary[] }) {
   return (
     <section>
       <h2 className="text-title font-semibold">So far</h2>
-      <dl className="mt-4 grid grid-cols-2 gap-x-8 gap-y-5 md:grid-cols-3 wide:grid-cols-1">
-        {msEach !== null && (
-          <Figure
-            value={duration(msEach)}
-            label="for each prospect. By hand it takes about 20 minutes."
-          />
+      <div className="mt-4 space-y-6">
+        {msEach !== null && usdEach !== null && (
+          <dl className="grid grid-cols-2 gap-x-8 gap-y-5 md:grid-cols-3 wide:grid-cols-1">
+            <Figure
+              value={duration(msEach)}
+              label="for each prospect. By hand it takes about 20 minutes."
+            />
+            <Figure value={money(usdEach)} label="for each prospect" />
+            {decided > 0 && (
+              <Figure
+                value={`${approved} of ${decided}`}
+                label={`drafts approved, ${asWritten} of them exactly as written`}
+              />
+            )}
+          </dl>
         )}
-        {usdEach !== null && (
-          <Figure value={money(usdEach)} label="for each prospect" />
-        )}
-        {decided > 0 && (
-          <Figure
-            value={`${approved} of ${decided}`}
-            label={`drafts approved, ${asWritten} of them exactly as written`}
-          />
-        )}
-      </dl>
-      <WhatBecameOfThem runs={runs} />
+        <WhatBecameOfThem runs={runs} />
+      </div>
     </section>
   );
 }
@@ -64,7 +64,7 @@ function WhatBecameOfThem({ runs }: { runs: RunSummary[] }) {
     n: runs.filter((run) => part.of.includes(run.status)).length,
   })).filter((part) => part.n > 0);
   return (
-    <div className="mt-6 border-t border-line/40 pt-3">
+    <div className="border-t border-line/40 pt-3">
       <p className="font-medium">{count(runs.length, "prospect")}</p>
       <div aria-hidden className="mt-2.5 flex h-2 gap-0.5">
         {parts.map((part) => (

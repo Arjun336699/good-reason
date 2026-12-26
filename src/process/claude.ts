@@ -17,12 +17,18 @@ import { plainText } from "./rules/text";
  * lets plain code check a quote afterwards.
  */
 
-export type Page = { url: string; title: string | null; text: string };
+/** A redirect can make `url` another address than the one Claude asked for. */
+export type Page = {
+  url: string;
+  askedFor: string;
+  title: string | null;
+  text: string;
+};
 export type Hit = { url: string; title: string; age: string | null };
 
 export type Activity =
   | { kind: "search"; query: string }
-  | { kind: "searched"; query: string; hits: Hit[] }
+  | { kind: "searched"; query: string; hits: Hit[]; problem: string | null }
   | { kind: "page"; page: Page }
   | { kind: "page_failed"; url: string; problem: string };
 
@@ -210,14 +216,15 @@ function webTools(limits: {
   ];
 }
 
-const FETCH_PROBLEMS: Record<string, string> = {
+/** Why a search or a page didn't work, by the code that the API gives. */
+const PROBLEMS: Record<string, string> = {
+  max_uses_exceeded: "Reached the limit for this step",
+  too_many_requests: "Too many requests",
   url_not_accessible: "The site didn't let us in",
   url_not_allowed: "The site doesn't allow this",
   url_not_in_prior_context: "The address didn't come from a search",
   unsupported_content_type: "Not a page we can read",
   content_too_large: "The page is too big",
-  too_many_requests: "Too many requests",
-  max_uses_exceeded: "Reached the limit of pages for one run",
 };
 
 function report(
@@ -234,27 +241,26 @@ function report(
       tell?.({ kind: "search", query: input.query });
     }
   } else if (block.type === "web_search_tool_result") {
-    const found = Array.isArray(block.content)
-      ? block.content.map(({ url, title, page_age }) => ({
-          url,
-          title,
-          age: page_age,
-        }))
-      : [];
+    const query = asked.get(block.tool_use_id) ?? "";
+    const { content } = block;
+    if (!Array.isArray(content)) {
+      const problem = PROBLEMS[content.error_code] ?? "The search didn't work";
+      tell?.({ kind: "searched", query, hits: [], problem });
+      return;
+    }
+    const found = content.map(({ url, title, page_age }) => ({
+      url,
+      title,
+      age: page_age,
+    }));
     hits.push(...found);
-    tell?.({
-      kind: "searched",
-      query: asked.get(block.tool_use_id) ?? "",
-      hits: found,
-    });
+    tell?.({ kind: "searched", query, hits: found, problem: null });
   } else if (block.type === "web_fetch_tool_result") {
+    const askedFor = asked.get(block.tool_use_id) ?? "";
     const { content } = block;
     if (content.type === "web_fetch_tool_result_error") {
-      tell?.({
-        kind: "page_failed",
-        url: asked.get(block.tool_use_id) ?? "",
-        problem: FETCH_PROBLEMS[content.error_code] ?? "The page didn't open",
-      });
+      const problem = PROBLEMS[content.error_code] ?? "The page didn't open";
+      tell?.({ kind: "page_failed", url: askedFor, problem });
       return;
     }
     const { source, title } = content.content;
@@ -266,7 +272,8 @@ function report(
       });
       return;
     }
-    const page = { url: content.url, title, text: plainText(source.data) };
+    const text = plainText(source.data);
+    const page = { url: content.url, askedFor, title, text };
     pages.push(page);
     tell?.({ kind: "page", page });
   }

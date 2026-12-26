@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Answer, Hit, Page } from "../claude";
 import { personIsOnPage, sameCompany, sameName } from "../rules/names";
-import { pageKey, quoteIsOnPage, webAddress } from "../rules/text";
+import { findPage, pageKey, quoteIsOnPage, webAddress } from "../rules/text";
 import type { Person, Prospect, Question, Source } from "../types";
 
 /**
@@ -273,7 +273,7 @@ function toSource(
   mustName?: { name: string; company: string; companyAliases: string[] },
 ): Source | null {
   if (!webAddress(url)) return null;
-  const page = pages.find((p) => pageKey(p.url) === pageKey(url));
+  const page = findPage(pages, url);
   const hit = hits.find((h) => pageKey(h.url) === pageKey(url));
   return {
     url,

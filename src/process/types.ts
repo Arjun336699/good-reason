@@ -207,7 +207,7 @@ export type EventBody =
     }
   | { kind: "prospect"; prospect: Prospect; why: string | null }
   | { kind: "search"; query: string }
-  | { kind: "searched"; query: string; hits: number }
+  | { kind: "searched"; query: string; hits: number; problem: string | null }
   | {
       kind: "page";
       url: string;

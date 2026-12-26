@@ -54,7 +54,9 @@ function describe(
       return you(ANSWERS[step]?.(body.text) ?? `Answered ${quoted(body.text)}`);
     case "searched":
       return claude(
-        `Searched for ${quoted(body.query)}, ${results(body.hits)}`,
+        body.problem
+          ? `Couldn't search for ${quoted(body.query)}. ${body.problem}`
+          : `Searched for ${quoted(body.query)}, ${results(body.hits)}`,
       );
     case "page":
       return claude(

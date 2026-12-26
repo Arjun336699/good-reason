@@ -18,7 +18,7 @@ import { type Activity, type Answer, ask, ClaudeProblem } from "./claude";
 import { addDays } from "./rules/dates";
 import { checkDraft } from "./rules/draft-checks";
 import { LOOK_AGAIN_DAYS } from "./rules/score";
-import { quoteIsOnPage } from "./rules/text";
+import { findPage, quoteIsOnPage } from "./rules/text";
 import { type RunState, requestsIn, type Stage } from "./state";
 import {
   ColdReadAnswer,
@@ -400,9 +400,10 @@ async function news(work: Work): Promise<Result> {
 
 /** Lines for AI tools that either the code or Claude spotted, one for each text. */
 function allTraps({ value, pages }: Answer<NewsAnswer>, note: string): Trap[] {
-  const texts: SourceText[] = [...pages, { url: null, text: note }];
+  const pasted: SourceText = { url: null, text: note };
+  const texts = [...pages, pasted];
   const reported = value.text_for_ai.flatMap(({ url, quote }) => {
-    const text = texts.find((t) => (t.url ?? PASTED) === url);
+    const text = url === PASTED ? pasted : findPage(pages, url);
     return text && quoteIsOnPage(quote, text.text)
       ? [{ url: text.url, quote }]
       : [];
@@ -627,6 +628,7 @@ function showActivity(log: EventLog, step: Step, activity: Activity): void {
         kind: "searched",
         query: activity.query,
         hits: activity.hits.length,
+        problem: activity.problem,
       });
       break;
     case "page":

@@ -41,6 +41,8 @@ const troubles = new Map<string, string[]>([
   ["Hasty", ["none", "early_answer"]],
   ["Penniless", ["no_credit"]],
   ["Searchless", ["no_search"]],
+  ["Curious", ["search_limit"]],
+  ["Redirected", ["none", "redirect"]],
 ]);
 
 /** The API's own words for a request it turns down. */
@@ -356,6 +358,20 @@ async function handle(
     const { findings } = scenario.news?.answer as { findings: unknown[] };
     const early = [...findings, findings[0]].reverse();
     blocks.unshift(json({ findings: early, text_for_ai: [] }));
+  }
+  if (trouble === "search_limit") {
+    const search = blocks.findLast((b) => b.type === "web_search_tool_result");
+    if (search) {
+      search.content = {
+        type: "web_search_tool_result_error",
+        error_code: "max_uses_exceeded",
+      };
+    }
+  }
+  if (trouble === "redirect") {
+    for (const { content } of blocks as { content?: { url?: string } }[]) {
+      if (content?.url) content.url = content.url.replace("://", "://new.");
+    }
   }
   await sleep(DELAY);
   return stream(response, blocks, "end_turn");

@@ -2,7 +2,7 @@ import type { Hit, Page } from "../claude";
 import { ageInDays, dateIsOnPage, datesAgree } from "../rules/dates";
 import { companyIsOnPage, personIsOnPage } from "../rules/names";
 import { MAX_AGE_DAYS } from "../rules/score";
-import { pageKey, quoteIsOnPage } from "../rules/text";
+import { findPage, pageKey, quoteIsOnPage } from "../rules/text";
 import type { Finding, Person, Proof, Trap } from "../types";
 
 /** A page, or what the rep pasted, which has no address. */
@@ -24,8 +24,7 @@ export function prove(
       : drop(finding, "These words aren't in the text you pasted");
   }
 
-  const key = pageKey(finding.url);
-  const page = sources.pages.find((p) => pageKey(p.url) === key);
+  const page = findPage(sources.pages, finding.url);
   if (!page) return drop(finding, "The page couldn't be opened to check it");
   if (!quoteIsOnPage(finding.quote, page.text)) {
     return drop(finding, "The quote isn't on the page");
@@ -48,7 +47,8 @@ export function prove(
     return drop(finding, "Older than a year");
   }
 
-  const hit = sources.hits.find((h) => pageKey(h.url) === key);
+  const addresses = [finding.url, page.askedFor, page.url].map(pageKey);
+  const hit = sources.hits.find((h) => addresses.includes(pageKey(h.url)));
   const dateFrom =
     age === null || age < -1
       ? "none"

@@ -173,7 +173,8 @@ function apply(view: Building, { step, at, body }: RunEvent): void {
       );
       if (search) {
         search.ok = body.hits > 0;
-        search.note = `${body.hits} result${body.hits === 1 ? "" : "s"}`;
+        search.note =
+          body.problem ?? `${body.hits} result${body.hits === 1 ? "" : "s"}`;
       }
       break;
     }

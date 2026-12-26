@@ -472,6 +472,28 @@ describe("when Claude has a bad day", () => {
     expect(hasty.view.findings).toEqual(usual.view.findings);
   });
 
+  it("knows a page again after a redirect", async () => {
+    const usual = await start(prospect("Dana Whitlock", "Corvane Foods"));
+    const moved = await start(
+      prospect("Dana Whitlock", "Corvane Foods", "", "Redirected"),
+    );
+    expect(moved.run.state.proofs).toEqual(usual.run.state.proofs);
+  });
+
+  it("says when a search was one too many", async () => {
+    const { run, view } = await start(
+      prospect("Curious Dana Whitlock", "Corvane Foods"),
+    );
+    expect(run.status).toBe("ready");
+    expect(view.activity).toContainEqual(
+      expect.objectContaining({
+        kind: "search",
+        ok: false,
+        note: "Reached the limit for this step",
+      }),
+    );
+  });
+
   it("asks again when an answer doesn't fit", async () => {
     const { run } = await start(
       prospect("Garbled Dana Whitlock", "Corvane Foods"),

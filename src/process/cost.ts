@@ -8,6 +8,9 @@ type Price = {
 
 const PRICES: Record<string, Price> = {
   "claude-opus-5-6": { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
+  // Two that may step in when a safety check stops the first one.
+  "claude-opus-5": { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
+  "claude-opus-4-8": { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 },
   "claude-sonnet-5-6": {
     input: 2,
     output: 10,
@@ -21,7 +24,13 @@ const PRICES: Record<string, Price> = {
     cacheWrite: 0.125,
   },
 };
-const DEAREST = PRICES["claude-opus-5-6"];
+/** Dearer than any of these, so that a budget never runs over because of a new model. */
+const UNKNOWN: Price = {
+  input: 10,
+  output: 50,
+  cacheRead: 1,
+  cacheWrite: 12.5,
+};
 const PER_SEARCH = 10 / 1000;
 
 export type Usage = {
@@ -33,8 +42,7 @@ export type Usage = {
 };
 
 export function costOf(model: string, usage: Usage): number {
-  // An unknown model is priced like Opus, so a budget never runs over by surprise.
-  const price = PRICES[model] ?? DEAREST;
+  const price = PRICES[model] ?? UNKNOWN;
   const tokens =
     usage.input_tokens * price.input +
     usage.output_tokens * price.output +

@@ -145,6 +145,28 @@ export function hostOf(url: string): string {
   }
 }
 
+/**
+ * The opened page behind an address in Claude's answer. A redirect may have changed the
+ * address, or Claude left out the "?id=5" at its end. Being generous here is safe, because
+ * the quote still has to be on the page.
+ */
+export function findPage<P extends { url: string; askedFor: string }>(
+  pages: P[],
+  url: string,
+): P | undefined {
+  const key = pageKey(url);
+  const [path] = key.split("?");
+  const keys = (page: P) => [page.url, page.askedFor].map(pageKey);
+  return (
+    pages.find((page) => keys(page).includes(key)) ??
+    pages.find((page) =>
+      keys(page).some(
+        (k) => k === path || (key === path && k.startsWith(`${path}?`)),
+      ),
+    )
+  );
+}
+
 /** Same page, whatever the protocol, "www." or trailing slash. */
 export function pageKey(url: string): string {
   try {
