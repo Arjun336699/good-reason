@@ -52,6 +52,14 @@ describe("the happy path", () => {
     );
   });
 
+  it("shows Google's own links for every search it lists", async () => {
+    const { view } = await start(prospect("Dana Whitlock", "Corvane Foods"));
+    const links = view.suggestions.map(({ html }) => html).join();
+    const searches = view.activity.filter((a) => a.kind === "search");
+    expect(new Set(searches.map((a) => a.step)).size).toBe(2);
+    for (const { text } of searches) expect(links).toContain(`>${text}</a>`);
+  });
+
   it("rewrites a draft that breaks a rule, and says why", async () => {
     const { view } = await start(prospect("Dana Whitlock", "Corvane Foods"));
     const [draft] = view.drafts;
@@ -462,8 +470,9 @@ describe("the review", () => {
       finding: { id: "F5", publisher: "Pasted by you" },
       proof: { ok: true, dateFrom: "rep" },
     });
-    // What was found on the web before is still there.
+    // What was found on the web before is still there, and so is where it looked.
     expect(view.findings).toHaveLength(5);
+    expect(view.activity.some((a) => a.step === "news")).toBe(true);
   });
 
   it("refuses a decision that comes too late", async () => {

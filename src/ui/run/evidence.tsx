@@ -146,10 +146,10 @@ function TrailMark({ item }: { item: ActivityView }) {
  * Google asks whoever shows what its search found to show its own links as well, and to
  * leave them as they are. In a frame their styles stay apart from ours, and no script runs.
  */
-function OnGoogle({ suggestions }: { suggestions: string[] }) {
+function OnGoogle({ suggestions }: Pick<RunView, "suggestions">) {
   return (
     <section aria-label="More on Google" className="space-y-2">
-      {suggestions.map((html) => (
+      {suggestions.map(({ html }) => (
         <iframe
           key={html}
           title="Searches to go on with"

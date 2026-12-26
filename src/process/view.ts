@@ -84,7 +84,7 @@ export type RunView = {
   person: Person | null;
   activity: ActivityView[];
   /** Google's own links for the searches so far, to show as they are. */
-  suggestions: string[];
+  suggestions: { step: Step; html: string }[];
   findings: FindingView[];
   caution: Caution | null;
   traps: Trap[];
@@ -196,8 +196,8 @@ function apply(view: Building, { step, at, body }: RunEvent): void {
       break;
     }
     case "suggestions":
-      if (!view.suggestions.includes(body.html)) {
-        view.suggestions = [...view.suggestions, body.html];
+      if (!view.suggestions.some(({ html }) => html === body.html)) {
+        view.suggestions.push({ step, html: body.html });
       }
       break;
     case "page":
@@ -330,13 +330,12 @@ function startStep(
   view.writing = null;
   if (onlyThis) return;
 
-  if (index <= STEPS.indexOf("news")) {
-    view.activity = view.activity.filter((a) => STEPS.indexOf(a.step) < index);
-    if (!keep) {
-      view.suggestions = [];
-      view.found.clear();
-      view.traps = [];
-    }
+  if (index <= STEPS.indexOf("news") && !keep) {
+    const before = (item: { step: Step }) => STEPS.indexOf(item.step) < index;
+    view.activity = view.activity.filter(before);
+    view.suggestions = view.suggestions.filter(before);
+    view.found.clear();
+    view.traps = [];
   }
   if (index <= STEPS.indexOf("proof") && !keep) view.proofs.clear();
   if (index <= STEPS.indexOf("person")) view.person = null;
