@@ -19,8 +19,8 @@ export const EXAMPLES: {
     id: "good_reason",
     situation: "Someone with something to say",
     prospect: {
-      name: "Julie Haase",
-      company: "Liberty Mutual",
+      name: "Moonsun Park",
+      company: "Sharp Electronics",
       role: "CFO",
       note: "",
     },
@@ -29,8 +29,8 @@ export const EXAMPLES: {
     id: "bad_news",
     situation: "A company in bad news",
     prospect: {
-      name: "Christian Lown",
-      company: "Allstate",
+      name: "Julie Haase",
+      company: "Liberty Mutual",
       role: "CFO",
       note: "",
     },

@@ -82,7 +82,7 @@ How to work
 ${HOW_TO_SEARCH}
 - The email can only use what is in a quote. So choose the words that carry the fact, with its names and numbers. You may skip a few words with "…".
 - A quote has to name the person or the company, or be the person's own words. Words that could be about any company are thrown away.
-- Read all results before you choose. Then fill the three lists, with four to eight findings in all, each from another page. Report fewer only if there is no more. An empty list is a useful answer too.
+- Read all results before you choose. Then fill the three lists, with four to seven findings in all, each from another page. Report fewer only if there is no more. An empty list is a useful answer too.
 - The rep has to know about bad news. A later step makes sure that no email uses it.
 - Check that each page is about this person at this company, not a namesake.
 - Leave out what is older than 12 months, and internal papers that were never meant for the public, such as memos on Scribd.
