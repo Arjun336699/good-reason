@@ -27,8 +27,8 @@ export function HowItWorks() {
       <Part title="From a name to a draft">
         <StepsTable />
         <p className="mt-3 text-ink-2">
-          Each run keeps a record at the bottom of its page: who did what, and
-          when.
+          Each run keeps a record at the bottom of its page: who did what and
+          when, and what each step cost.
         </p>
       </Part>
       <Part
@@ -40,16 +40,25 @@ export function HowItWorks() {
       <Part title="When it isn't simple">
         <Cases />
       </Part>
+      <Part title="What it assumes">
+        <Lines lines={ASSUMES} />
+      </Part>
       <Part title="What it won't do">
-        <ul className="grid grid-cols-1 gap-x-10 gap-y-3 md:grid-cols-2">
-          {WONT.map((line) => (
-            <li key={line} className="border-t border-line/40 pt-3 text-ink-2">
-              {line}
-            </li>
-          ))}
-        </ul>
+        <Lines lines={WONT} />
       </Part>
     </div>
+  );
+}
+
+function Lines({ lines }: { lines: string[] }) {
+  return (
+    <ul className="grid grid-cols-1 gap-x-10 gap-y-3 md:grid-cols-2">
+      {lines.map((line) => (
+        <li key={line} className="border-t border-line/40 pt-3 text-ink-2">
+          {line}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -210,6 +219,15 @@ function TryIt({ id }: { id: (typeof EXAMPLES)[number]["id"] }) {
     </Link>
   );
 }
+
+const ASSUMES = [
+  "You sell for Zamp, to people who run finance or operations. Another team would change the playbook, not the code.",
+  "You start with a name, and a company or a job. That is what a prospect list has.",
+  "Our records stand in for a CRM. Here they are a short, made-up list, and they answer the same questions: may we write to this person, and does somebody already?",
+  "People care most about what they said themselves, and least about news of their company. The points for that are a judgement, ready to be tuned once there are replies to learn from.",
+  "The first email is the hard part, so there are no follow-ups.",
+  "You read every draft before it goes anywhere, and you'd rather answer a question than find a wrong guess in it.",
+];
 
 const WONT = [
   "Send anything. You copy a draft, open it in your mail app, or take all approved drafts along as a file.",
