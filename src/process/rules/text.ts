@@ -58,6 +58,9 @@ export function wordsOnly(text: string): string {
     .trim();
 }
 
+/** "Allstate's" becomes "Allstate". So does "Macy's", so whoever looks for a name tries both. */
+export const withoutOwner = (text: string) => text.replace(/['’]s\b/g, "");
+
 /** Where a quote skips words. */
 const GAP = /\s*(?:\[?\.{3}\]?|\[?…\]?)\s*/;
 
@@ -178,8 +181,21 @@ export function hostOf(url: string): string {
 /** What to call a page on screen. Google's own links don't show where they lead. */
 export function siteOf(url: string, name = "the page"): string {
   const host = hostOf(url);
-  return host === "vertexaisearch.cloud.google.com" ? name : host;
+  return host === "vertexaisearch.cloud.google.com" || isSearch(url)
+    ? name
+    : host;
 }
+
+const SEARCH = "https://www.google.com/search?q=";
+
+/** Leads to a page whose own address nobody knows. */
+export const searchFor = (words: string) =>
+  `${SEARCH}${encodeURIComponent(words)}`;
+
+export const isSearch = (url: string) => url.startsWith(SEARCH);
+
+export const isPicture = (url: string) =>
+  /\.(?:jpe?g|png|webp|gif|svg)(?:$|[?#])/i.test(url);
 
 /** Same page, whatever the protocol, "www." or trailing slash. */
 export function pageKey(url: string): string {

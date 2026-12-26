@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Playbook } from "@/playbook/types";
-import { webAddress } from "../rules/text";
+import { isPicture, searchFor, webAddress } from "../rules/text";
 import type { Finding, Person } from "../types";
 import { hasStarted } from "./person";
 import { HOW_TO_SEARCH, query, sendThese } from "./searching";
@@ -13,12 +13,23 @@ import { HOW_TO_SEARCH, query, sendThese } from "./searching";
 /** How the answer refers to text the rep pasted, instead of a web address. */
 export const PASTED = "pasted";
 
+/** Whose story it is. Two steps ask this, and code compares what they say. */
+export const AboutAnswer = z
+  .enum(["said_it", "about_them", "their_team", "their_company"])
+  .describe(
+    "said_it: the quote is this person's own public words. about_them: something that happened to them. their_team: a project, system or job ad in their area. their_company: news about the whole company.",
+  );
+
 /** The source comes first and the title after the quote, so that each rests on the last. */
 const FindingAnswer = z.object({
   url: z
     .string()
     .describe(`Address of the page, or "${PASTED}" for the rep's own text`),
-  publisher: z.string().describe("Name of the site or publication"),
+  publisher: z
+    .string()
+    .describe(
+      "The website that the page is on, such as CFO Dive or Reuters. Never a headline, and the company itself only for a page on its own site.",
+    ),
   date: z
     .string()
     .nullable()
@@ -26,17 +37,31 @@ const FindingAnswer = z.object({
   quote: z.string().describe("8 to 40 words copied letter by letter"),
   title: z.string().describe("What happened, in at most 10 plain words"),
   summary: z.string().describe("One plain sentence with the facts"),
-  about: z
-    .enum(["said_it", "about_them", "their_team", "their_company"])
+  about: AboutAnswer,
+});
+
+/** A list for each kind, because a small model only fills in what has a place of its own. */
+export const NewsAnswer = z.object({
+  said_in_public: z
+    .array(FindingAnswer)
     .describe(
-      "said_it: their own public words. about_them: something that happened to them. their_team: a project, system or job ad in their area. their_company: news about the whole company.",
+      "Up to three. What this person said or wrote: one finding for each interview, article, podcast, panel or earnings call in the results. Empty if there is none.",
+    ),
+  changed: z
+    .array(FindingAnswer)
+    .describe(
+      "Two or three. What happened to them, in their team or at their company, and changes their work: a new role, a project, a new system, a job ad, a deal. Empty if there is nothing.",
+    ),
+  bad_news: z
+    .array(FindingAnswer)
+    .describe(
+      "Up to two, the latest first. Job cuts, a lawsuit, missed results or a breach at the company. Empty if there is none.",
     ),
 });
 
-export const NewsAnswer = z.object({
-  findings: z.array(FindingAnswer).describe("Four to six, strongest first"),
-});
-export type NewsAnswer = z.infer<typeof NewsAnswer>;
+/** All of them in one row, in the order in which they come in. */
+export const findingsIn = (answer: z.infer<typeof NewsAnswer>) =>
+  Object.values(answer).flat();
 
 export function newsSystem(playbook: Playbook): string {
   return `You research one person before a sales rep writes to them. Find what happened in the last 12 months that gives the rep a real reason to write: something this person would recognise as being about them and their work.
@@ -56,8 +81,9 @@ What makes a good finding, best first
 How to work
 ${HOW_TO_SEARCH}
 - The email can only use what is in a quote. So choose the words that carry the fact, with its names and numbers. You may skip a few words with "…".
-- Read all results before you choose. Then report four to six findings from different pages, the good news and the bad. Report fewer only if there is no more. An empty list is a useful answer too.
-- Report recent bad news: job cuts, lawsuits, missed results, a breach. The rep has to know. A later step makes sure it isn't used.
+- A quote has to name the person or the company, or be the person's own words. Words that could be about any company are thrown away.
+- Read all results before you choose. Then fill the three lists, with four to seven findings in all, each from another page. Report fewer only if there is no more. An empty list is a useful answer too.
+- The rep has to know about bad news. A later step makes sure that no email uses it.
 - Check that each page is about this person at this company, not a namesake.
 - Leave out what is older than 12 months, and internal papers that were never meant for the public, such as memos on Scribd.
 - Look only at working life. Never look for or report family, health, religion, politics or private accounts.
@@ -112,11 +138,21 @@ export function origin({ url, publisher }: Finding): string {
   return url ? publisher : "pasted by the rep";
 }
 
+/** People upload papers here that were never meant for the public. Gemini takes them anyway. */
+const UPLOADS = /\b(?:scribd|studocu|course ?hero|slideshare)\b/i;
+
 export function toFinding(raw: unknown, id: string): Finding | null {
   const { data } = FindingAnswer.safeParse(raw);
   if (!data) return null;
-  if (data.url.trim().toLowerCase() === PASTED) {
+  const { url, publisher, title } = data;
+  if (url.trim().toLowerCase() === PASTED) {
     return { ...data, id, url: null, publisher: "Pasted by you" };
   }
-  return webAddress(data.url) ? { ...data, id } : null;
+  if (!webAddress(url) || UPLOADS.test(`${publisher} ${url}`)) return null;
+  // Now and then Google gives the address of a picture on the page instead of the page.
+  return {
+    ...data,
+    id,
+    url: isPicture(url) ? searchFor(`${publisher} ${title}`) : url,
+  };
 }

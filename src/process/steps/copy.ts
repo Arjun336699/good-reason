@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { type Activity, type ask, Unanswered } from "../gemini";
-import { countWords, openingOf } from "../rules/text";
+import { type Activity, type ask, GeminiProblem } from "../gemini";
+import { countWords, isSearch, openingOf } from "../rules/text";
 import { lineForAi } from "../rules/traps";
 import type { Person } from "../types";
 import { query, sendThese } from "./searching";
@@ -76,11 +76,15 @@ Openings. Find each one on the page and copy from there on, the opening included
 ${openings.join("\n")}`;
 }
 
-/** First the page itself, and then what Google shows of it. */
+/**
+ * First the page itself, and then what Google shows of it. A page that takes long to open
+ * hardly ever opens in the end, so the search gets its turn soon.
+ */
 const waysTo = (page: ToCopy) =>
   [
     {
       web: "page",
+      patience: 2,
       system: copySystem(
         "Open it and copy what you are asked for. If it doesn't open, leave everything empty.",
         "the page itself",
@@ -91,6 +95,7 @@ ${whatToCopy(page)}`,
     },
     {
       web: "search",
+      patience: 3,
       system: copySystem(
         "It can't be opened, so search for it and copy what you are asked for from Google's result.",
         "Google's result for that page",
@@ -108,13 +113,18 @@ ${whatToCopy(page)}`,
     },
   ] as const;
 
-/** What a second reading copied, or null when nobody gets to see the page again. */
+/**
+ * What a second reading copied, or null when nobody gets to see the page again. One page
+ * is never worth the whole run, so only trouble with the account itself is passed on.
+ */
 export async function copyFrom(
   page: ToCopy,
   askGemini: typeof ask,
   tell: (activity: Activity) => void,
 ): Promise<Copied | null> {
   for (const way of waysTo(page)) {
+    // Nobody knows the page's own address.
+    if (way.web === "page" && isSearch(page.url)) continue;
     try {
       const { value, searched, opened } = await askGemini({
         ...way,
@@ -139,7 +149,8 @@ export async function copyFrom(
         forAi: text_for_ai.filter(lineForAi),
       };
     } catch (error) {
-      if (!(error instanceof Unanswered)) throw error;
+      const about = error instanceof GeminiProblem ? error.mayWork : "nothing";
+      if (about === "nothing") throw error;
     }
   }
   return null;

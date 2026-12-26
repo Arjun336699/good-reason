@@ -20,7 +20,7 @@ const WHAT_HAPPENS: Record<Step, { does: string; by: string }> = {
     by: "Gemini and code",
   },
   reason: {
-    does: `Gemini says what each finding is about. Code turns that into points and picks the best one. Under ${ENOUGH_POINTS} of ${MOST_POINTS}, nothing gets written.`,
+    does: `Gemini says what each finding is about. Code holds that against the quote, turns it into points and picks the best one. Under ${ENOUGH_POINTS} of ${MOST_POINTS}, nothing gets written.`,
     by: "Gemini and code",
   },
   draft: {

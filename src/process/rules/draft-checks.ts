@@ -1,6 +1,7 @@
 import type { Playbook } from "@/playbook/types";
 import type { Caution, Check, Finding, Person, Sentence } from "../types";
 import { evidenceFrom, missingFrom } from "./facts";
+import { isCalledByName } from "./names";
 import { countWords, wordsOnly } from "./text";
 
 /**
@@ -16,6 +17,8 @@ export type DraftText = { subject: string; sentences: Sentence[] };
 export type DraftContext = {
   reasonId: string;
   findings: Finding[];
+  /** The ids of those that are the person's own public words. */
+  ownWords: string[];
   playbook: Playbook;
   person: Person;
   caution: Caution | null;
@@ -53,13 +56,26 @@ function checkOpening({ sentences }: DraftText, context: DraftContext): Check {
     problem = `The first sentence mentions ${context.playbook.company}. Keep us out of it.`;
   } else if (first.source !== context.reasonId && first.source !== "rep") {
     problem = "The first sentence isn't about the chosen reason.";
+  } else if (
+    sentences.some(
+      ({ text, source }) =>
+        source !== "rep" && isCalledByName(text, context.person),
+    )
+  ) {
+    problem = "It calls them by their name. Write to them as “you”.";
   }
   return result("opening", label, problem);
 }
 
+const SAID =
+  "told|said|mentioned|wrote|explained|shared|described|talked|spoke";
+const THEY_SAID_SO = new RegExp(`\\byou(?:['’]ve| have)? (?:${SAID})\\b`, "i");
+/** The rep may know of a talk that nobody else heard. */
+const REP_WAS_THERE = new RegExp(`\\b(?:${SAID}|met)\\b`, "i");
+
 function checkClaims({ sentences }: DraftText, context: DraftContext): Check {
   const label = "Every claim has a source";
-  const { findings, playbook, person, requests } = context;
+  const { findings, ownWords, playbook, person, requests } = context;
   // Only the quote is proven. The title and the summary are Gemini's own words.
   const sources = new Map([
     ...findings.map(
@@ -78,6 +94,7 @@ function checkClaims({ sentences }: DraftText, context: DraftContext): Check {
     playbook.company,
     playbook.sender.name,
   ]);
+  const repWasThere = requests.some((text) => REP_WAS_THERE.test(text));
 
   for (const { text, source } of sentences) {
     if (source === "rep") continue;
@@ -91,6 +108,19 @@ function checkClaims({ sentences }: DraftText, context: DraftContext): Check {
     const missing = missingFrom(evidence, text);
     if (missing) {
       return result("claims", label, `“${missing}” isn't in any source.`);
+    }
+    const saidSo =
+      repWasThere ||
+      (source?.startsWith("F")
+        ? ownWords.includes(source)
+        : ownWords.length > 0);
+    const [says] = text.match(THEY_SAID_SO) ?? [];
+    if (says && !saidSo) {
+      return result(
+        "claims",
+        label,
+        `“${says}” isn't true. These aren't their own words, so say what happened instead.`,
+      );
     }
   }
   if (!sentences.some((s) => s.source?.startsWith("F") || s.source === "rep")) {

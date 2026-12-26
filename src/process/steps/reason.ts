@@ -1,10 +1,13 @@
 import { z } from "zod";
-import type { Playbook } from "@/playbook/types";
+import type { Playbook, Problem } from "@/playbook/types";
 import { ageInDays } from "../rules/dates";
+import { companyIsOnPage, isCalledByName } from "../rules/names";
 import { byStrength, CAUTION_DAYS, ruledOut, score } from "../rules/score";
 import { badNewsIn, WORDS_TO_AVOID } from "../rules/sensitive";
 import { wordsOnly } from "../rules/text";
+import { talksAbout } from "../rules/topics";
 import type {
+  About,
   Caution,
   Finding,
   Judgement,
@@ -13,13 +16,13 @@ import type {
   Person,
   Proof,
 } from "../types";
-import { origin } from "./news";
+import { AboutAnswer, origin } from "./news";
 import { jobOf } from "./person";
 
 /**
  * Step 5. Which finding is a good reason to write? Gemini says what each one is about, and
- * points to the words that show it. It never sees a score. Code checks those words, turns
- * the labels into points and picks.
+ * points to the words that show it. It never sees a score. Code holds those labels against
+ * the quote, turns them into points and picks.
  */
 
 const NO_PROBLEM = "none";
@@ -39,7 +42,7 @@ const Label = z.object({
     ])
     .nullable()
     .describe("Set if opening a sales email with this would be in bad taste"),
-  about: z.enum(["said_it", "about_them", "their_team", "their_company"]),
+  about: AboutAnswer,
   problem_id: z.string(),
   words: z
     .string()
@@ -58,7 +61,7 @@ const Label = z.object({
     ])
     .nullable()
     .describe(
-      "What happened, if it is one of these. Null for anything else, such as results, awards, share buybacks or sponsorships.",
+      "What happened at this person's company, if it is one of these. Null for anything else, such as results, awards, share buybacks, sponsorships, or news of another company.",
     ),
   why: z
     .string()
@@ -138,38 +141,72 @@ ${proven ? "Quote" : "Not confirmed"}: "${f.quote}"`;
   .join("\n\n")}`;
 }
 
+/**
+ * Whose story it is. An email may say "you told Reuters" on the strength of this. So these
+ * are the person's own words only if both readings say so, and if nobody in the quote calls
+ * the person by name.
+ */
+function storyOf({ about, quote }: Finding, label: Label, who: Person): About {
+  if (isCalledByName(quote, who)) return "about_them";
+  const readings = [about, label.about];
+  if (readings.every((reading) => reading === "said_it")) return "said_it";
+  return readings.includes("their_company") ? "their_company" : "their_team";
+}
+
 /** How a finding is tied to a problem we solve. Gemini's word for it isn't enough. */
-function linkOf({ quote }: Finding, { problem_id, words, event }: Label): Link {
-  if (problem_id === NO_PROBLEM) return "none";
+function linkOf(
+  { quote }: Finding,
+  { problem_id, words, event }: Label,
+  problems: Problem[],
+): Link {
+  const problem = problems.find(({ id }) => id === problem_id);
+  if (!problem) return "none";
   const named = wordsOnly(words ?? "");
-  if (named && ` ${wordsOnly(quote)} `.includes(` ${named} `)) {
-    return "names_it";
-  }
+  const isInQuote = named && ` ${wordsOnly(quote)} `.includes(` ${named} `);
+  if (isInQuote && talksAbout(quote, problem)) return "names_it";
   return event ? "makes_it_likely" : "none";
 }
+
+/** "The company" can be any company. Only the rep's own text and job ads may stay that vague. */
+const saysWho = (
+  { url, quote }: Finding,
+  { event }: Label,
+  story: About,
+  who: Person,
+) =>
+  url === null ||
+  event === "hiring" ||
+  story === "said_it" ||
+  story === "about_them" ||
+  companyIsOnPage(quote, who);
 
 export function judge(
   findings: Finding[],
   proofs: Proof[],
   answer: ReasonAnswer,
-  today: Date,
+  { who, playbook, today }: { who: Person; playbook: Playbook; today: Date },
 ): Judgement[] {
   return findings
     .flatMap((finding): Judgement[] => {
       const { id, title, quote } = finding;
       const proof = proofs.find((p) => p.id === id);
       const label = answer.findings[id];
-      const link = linkOf(finding, label);
+      const about = storyOf(finding, label, who);
+      const link = linkOf(finding, label, playbook.problems);
       const offLimits = label.bad_news ?? badNewsIn(`${title}. ${quote}`);
       // Without proof, a finding counts when it's bad news, and for nothing else.
       if (!proof?.ok && !offLimits) return [];
       const points = score(
         finding,
-        { about: label.about, link },
+        { about, link },
         proof?.dateFrom !== "none",
         today,
       );
-      const problem = ruledOut(points, link, offLimits);
+      const problem = ruledOut(points, {
+        link,
+        offLimits,
+        saysWho: saysWho(finding, label, about, who),
+      });
       return [
         {
           id,

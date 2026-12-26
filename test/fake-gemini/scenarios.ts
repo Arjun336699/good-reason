@@ -26,16 +26,19 @@ export type FakePage = {
   forAi?: string[];
 };
 
+type News = Record<
+  "said_in_public" | "changed" | "bad_news",
+  Record<string, unknown>[]
+>;
+export const NO_NEWS: News = { said_in_public: [], changed: [], bad_news: [] };
+
 export type Scenario = {
   /** Found in the prompt, this picks the scenario. */
   match: string;
   person: { searches: string[]; answer: unknown };
-  news?: {
-    searches: string[];
-    answer: { findings: Record<string, unknown>[] };
-  };
+  news?: { searches: string[]; answer: News };
   /** What the news step answers when it may only read pasted text. */
-  pasted?: unknown;
+  pasted?: News;
   reason?: { findings: Record<string, unknown>; words_to_avoid: string[] };
   drafts?: unknown[];
   coldReads?: unknown[];
@@ -218,7 +221,8 @@ export const SCENARIOS: Scenario[] = [
         "Corvane Foods results acquisition",
       ],
       answer: {
-        findings: [
+        ...NO_NEWS,
+        said_in_public: [
           {
             about: "said_it",
             title: "Her team types in 9,000 invoices a month",
@@ -230,6 +234,8 @@ export const SCENARIOS: Scenario[] = [
             publisher: "Treasury Weekly",
             date: day(12),
           },
+        ],
+        changed: [
           {
             about: "their_team",
             title: "Hiring a lead to bring invoices into one team",
@@ -281,7 +287,7 @@ export const SCENARIOS: Scenario[] = [
           about: "their_team",
           problem_id: "invoices",
           words: "invoice processing",
-          event: null,
+          event: "hiring",
           why: "The job ad admits a backlog and puts it in her area.",
         },
         F3: {
@@ -340,7 +346,8 @@ export const SCENARIOS: Scenario[] = [
       },
     ],
     pasted: {
-      findings: [
+      ...NO_NEWS,
+      said_in_public: [
         {
           about: "said_it",
           title: "Asked for tips on supplier emails",
@@ -386,7 +393,8 @@ export const SCENARIOS: Scenario[] = [
           from_company: "Brightline Rail",
           to_role: "Chief Financial Officer",
           to_company: "Tessel Health",
-          date: day(62),
+          leaves: null,
+          starts: day(62),
           url: "https://tessel.example/news/new-cfo",
           site: "Tessel Health",
           quote:
@@ -402,7 +410,8 @@ export const SCENARIOS: Scenario[] = [
     news: {
       searches: ["Marcus Oyelaran Tessel Health"],
       answer: {
-        findings: [
+        ...NO_NEWS,
+        said_in_public: [
           {
             about: "said_it",
             title: "Wants 40 clinics to close their books once",
@@ -466,7 +475,8 @@ export const SCENARIOS: Scenario[] = [
           from_company: "Corvane Foods",
           to_role: null,
           to_company: null,
-          date: day(210),
+          leaves: null,
+          starts: null,
           url: "https://localnews.example/arthur-penhale",
           site: "Local News",
           quote:
@@ -498,7 +508,7 @@ export const SCENARIOS: Scenario[] = [
     },
     news: {
       searches: ["Hanna Lindqvist Brightline Rail finance"],
-      answer: { findings: [] },
+      answer: NO_NEWS,
     },
   },
   {
@@ -524,18 +534,8 @@ export const SCENARIOS: Scenario[] = [
     news: {
       searches: ["Northgate Retail news", "Priyanka Raman panel supplier"],
       answer: {
-        findings: [
-          {
-            about: "their_company",
-            title: "Cutting 1,200 jobs, many in finance",
-            summary:
-              "Northgate will cut 1,200 jobs, mostly in its head office.",
-            quote:
-              "Northgate Retail will cut 1,200 jobs, mostly in its head office",
-            url: "https://retailwire.example/northgate-cuts-1200-jobs",
-            publisher: "Retail Wire",
-            date: day(9),
-          },
+        ...NO_NEWS,
+        said_in_public: [
           {
             about: "said_it",
             title: "Six weeks to approve a new supplier",
@@ -548,25 +548,38 @@ export const SCENARIOS: Scenario[] = [
             date: day(38),
           },
         ],
+        bad_news: [
+          {
+            about: "their_company",
+            title: "Cutting 1,200 jobs, many in finance",
+            summary:
+              "Northgate will cut 1,200 jobs, mostly in its head office.",
+            quote:
+              "Northgate Retail will cut 1,200 jobs, mostly in its head office",
+            url: "https://retailwire.example/northgate-cuts-1200-jobs",
+            publisher: "Retail Wire",
+            date: day(9),
+          },
+        ],
       },
     },
     reason: {
       findings: {
         F1: {
-          bad_news: "job_cuts",
-          about: "their_company",
-          problem_id: "growth",
-          words: null,
-          event: "reorganisation",
-          why: "The same work will land on fewer people.",
-        },
-        F2: {
           bad_news: null,
           about: "said_it",
           problem_id: "purchasing",
           words: "approve a new supplier",
           event: null,
           why: "Slow supplier checks cost her half a season, in her own words.",
+        },
+        F2: {
+          bad_news: "job_cuts",
+          about: "their_company",
+          problem_id: "growth",
+          words: null,
+          event: "reorganisation",
+          why: "The same work will land on fewer people.",
         },
       },
       words_to_avoid: ["head office"],
@@ -577,11 +590,11 @@ export const SCENARIOS: Scenario[] = [
         sentences: [
           {
             text: "By the time a new supplier's paperwork is done, half your season is over.",
-            source: "F2",
+            source: "F1",
           },
           {
             text: "That usually means buyers start the paperwork before they are sure they want the supplier.",
-            source: "F2",
+            source: "F1",
           },
           {
             text: "At a Fortune 500 biotech, Zamp took checking a purchase request from days to about 35 minutes.",
@@ -635,7 +648,8 @@ export const SCENARIOS: Scenario[] = [
     news: {
       searches: ["John Murphy Alderpoint Logistics"],
       answer: {
-        findings: [
+        ...NO_NEWS,
+        said_in_public: [
           {
             about: "said_it",
             title: "Runs four finance systems, wants one",
@@ -708,7 +722,8 @@ export const SCENARIOS: Scenario[] = [
     news: {
       searches: ["Elise Fontaine finance", "Aldous Paper news 2026"],
       answer: {
-        findings: [
+        ...NO_NEWS,
+        changed: [
           {
             about: "their_company",
             title: "Sponsors a local run",
@@ -759,7 +774,8 @@ export const SCENARIOS: Scenario[] = [
     news: {
       searches: ["Owen Baptiste month-end close"],
       answer: {
-        findings: [
+        ...NO_NEWS,
+        said_in_public: [
           {
             about: "said_it",
             title: "His month-end close takes eleven days",

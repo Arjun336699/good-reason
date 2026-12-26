@@ -10,7 +10,9 @@ const URL = "https://harrow.example/news/cfo";
 type Move = NonNullable<PersonAnswer["move"]>;
 
 /** Gemini found her at Harrow Mills, and read what comes next for her. */
-const whatNext = (next: Pick<Move, "status" | "to_role" | "to_company">) =>
+const whatNext = (
+  next: Pick<Move, "status" | "to_role" | "to_company"> & Partial<Move>,
+) =>
   decidePerson(
     { name: "Nadia Brandt", company: "Harrow Mills", role: "", note: "" },
     {
@@ -30,14 +32,15 @@ const whatNext = (next: Pick<Move, "status" | "to_role" | "to_company">) =>
         },
       ],
       move: {
-        ...next,
         from_role: "Chief Financial Officer",
         from_company: "Harrow Mills",
-        date: "2027-04-02",
+        leaves: "2027-03-01",
+        starts: "2027-04-02",
         url: URL,
         site: "Harrow Mills",
         quote: "Brandt starts in the new job on April 2, 2027",
         successor: { name: "Ola Stein", role: "Chief Financial Officer" },
+        ...next,
       },
       is_private_person: false,
     },
@@ -67,23 +70,36 @@ it("always says when someone has died, whatever else Gemini filled in", () => {
 });
 
 describe("someone who is about to change jobs", () => {
-  const decision = whatNext({
-    status: "will_move",
+  const toQuillon = {
+    status: "will_move" as const,
     to_role: "Chief Financial Officer",
     to_company: "The Quillon Company",
-  });
+  };
+  const decision = whatNext(toQuillon);
 
   it("is a question for the rep", () => {
     expect(decision.question).toMatchObject({
       kind: "moved",
       title: "Nadia Brandt is about to leave Harrow Mills",
-      text: "The list is out of date. They will become Chief Financial Officer, The Quillon Company, from 2 April 2027.",
+      text: "They will become Chief Financial Officer, The Quillon Company, from 2 April 2027. Their last day is 1 March 2027.",
     });
     expect(decision.question?.options.map((option) => option.label)).toEqual([
       "Write to Nadia Brandt about the new job",
       "Write to Ola Stein instead",
       "Drop this one",
     ]);
+  });
+
+  it("isn't given a first day that no page has", () => {
+    const { question, person } = whatNext({ ...toQuillon, starts: null });
+    expect(person).toBeNull();
+    expect(question?.text).toBe(
+      "They will become Chief Financial Officer, The Quillon Company. Their last day is 1 March 2027.",
+    );
+    const leaving = { to_role: null, to_company: null, starts: null };
+    expect(whatNext({ ...toQuillon, ...leaving }).question?.text).toBe(
+      "No page says where they are going. Their last day is 1 March 2027.",
+    );
   });
 
   it("never reads as if they had started already", () => {
@@ -116,6 +132,7 @@ describe("someone who is about to change jobs", () => {
         ruledOut: null,
       },
       others: [],
+      ownWords: [],
       caution: null,
       request: null,
       requests: [],

@@ -1,4 +1,4 @@
-import { wordsOnly } from "./text";
+import { withoutOwner, wordsOnly } from "./text";
 
 const LEGAL_ENDINGS =
   /\b(?:incorporated|inc|corporation|corp|company|co|limited|ltd|llc|llp|lp|plc|gmbh|ag|sa|nv|bv|ab|as|oy|spa|srl|pty|pvt|private|holdings?|group|the)\b/g;
@@ -41,27 +41,41 @@ export function couldBeSameName(a: string, b: string): boolean {
   return x[0][0] === y[0][0] && x.at(-1) === y.at(-1);
 }
 
-function has(pageWords: string, words: string): boolean {
-  return words.length > 0 && ` ${pageWords} `.includes(` ${words} `);
+/** "Macy's" is a name with an "'s" in it, and "Allstate's" is one without. */
+function has(text: string, name: string): boolean {
+  return (
+    name.length > 0 &&
+    [text, withoutOwner(text)].some((version) =>
+      ` ${wordsOnly(version)} `.includes(` ${name} `),
+    )
+  );
+}
+
+const lastNameOf = (name: string) => nameKey(name).split(" ").at(-1) ?? "";
+
+/** By last name, the way papers write about people. Michael Dell of Dell needs both names. */
+export function isCalledByName(
+  text: string,
+  { name, company }: { name: string; company: string },
+): boolean {
+  const last = lastNameOf(name);
+  const shared = companyKey(company).split(" ").includes(last);
+  return has(text, shared ? nameKey(name) : last);
 }
 
 export function personIsOnPage(
   page: string,
   person: { name: string; company: string; companyAliases: string[] },
 ): boolean {
-  const words = wordsOnly(page);
-  const parts = nameKey(person.name).split(" ");
-  const last = parts.at(-1) ?? "";
-  if (!has(words, last)) return false;
-  return has(words, parts.join(" ")) || companyIsOnPage(page, person);
+  if (!has(page, lastNameOf(person.name))) return false;
+  return has(page, nameKey(person.name)) || companyIsOnPage(page, person);
 }
 
 export function companyIsOnPage(
   page: string,
   person: { company: string; companyAliases: string[] },
 ): boolean {
-  const words = wordsOnly(page);
   return [person.company, ...person.companyAliases].some((name) =>
-    has(words, companyKey(name)),
+    has(page, companyKey(name)),
   );
 }

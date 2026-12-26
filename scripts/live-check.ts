@@ -13,21 +13,22 @@ import {
 
 /**
  * Runs the six examples on a live site, on a desk of its own, and prints what came out, how
- * long it took and what it cost. This is the only check that asks the real Gemini, so it
- * costs about a dollar each time.
+ * long it took and what it cost. This is the only check that asks the real Gemini. All six
+ * cost about 60 cents, or a few cents while Google's free searches last.
  *
  *   node scripts/live-check.ts https://good-reason.vercel.app
  */
 
 const EVERYTHING = join(tmpdir(), "good-reason-live-check.json");
 
-const EXPECTED: Record<(typeof EXAMPLES)[number]["id"], string> = {
-  good_reason: "ready",
-  bad_news: "ready, with care",
-  moved: "question, moved",
-  same_name: "question, same_name",
-  nothing_to_say: "no_draft",
-  do_not_write: "stopped",
+/** The news changes from day to day, so some of them may end in more than one way. */
+const EXPECTED: Record<(typeof EXAMPLES)[number]["id"], string[]> = {
+  good_reason: ["ready", "ready, with care"],
+  bad_news: ["ready, with care", "no_draft, with care"],
+  moved: ["question, moved"],
+  same_name: ["question, same_name"],
+  nothing_to_say: ["no_draft", "no_draft, with care"],
+  do_not_write: ["stopped"],
 };
 
 const [site] = process.argv.slice(2);
@@ -66,7 +67,9 @@ await writeFile(EVERYTHING, JSON.stringify(finished, null, 2));
 for (const [index, { id, situation }] of EXAMPLES.entries()) {
   const { summary, events } = finished[index];
   const outcome = outcomeOf(summary, events);
-  const surprise = outcome === EXPECTED[id] ? "" : ` (NOT ${EXPECTED[id]})`;
+  const surprise = EXPECTED[id].includes(outcome)
+    ? ""
+    : ` (NOT ${EXPECTED[id].join(" or ")})`;
   console.log(`\n${"─".repeat(80)}\n${situation}: ${summary.prospect.name}`);
   console.log(
     `${outcome}${surprise}, ${seconds(summary.workedMs)}, ${usd(summary.costUsd)}`,
@@ -90,11 +93,10 @@ function all<Kind extends EventBody["kind"]>(events: RunEvent[], kind: Kind) {
 }
 
 function outcomeOf({ status }: RunSummary, events: RunEvent[]): string {
-  if (status === "ready" && all(events, "caution").length > 0) {
-    return "ready, with care";
+  if (status === "question") {
+    return `question, ${all(events, "question").at(-1)?.question.kind}`;
   }
-  if (status !== "question") return status;
-  return `question, ${all(events, "question").at(-1)?.question.kind}`;
+  return all(events, "caution").length > 0 ? `${status}, with care` : status;
 }
 
 /** What each step that asks Gemini took, what it searched for, and which pages opened. */

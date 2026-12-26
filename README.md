@@ -14,7 +14,7 @@ Built for the Zamp case study, problem statement 3 (personalised outreach).
 | 2. The person | Who is this, and do they still work there? If they moved on, or if several people fit, it asks. | Gemini |
 | 3. What's new | News, interviews, job ads and company pages of the last 12 months, with the exact words that matter. | Gemini |
 | 4. Proof | A second Gemini opens each page and copies from it, without knowing the quote. Code compares the two, word for word. If they differ, the finding is out. | Gemini and code |
-| 5. The reason | Gemini says what each finding is about. Code turns that into points and picks the best one. Under 5 of 10, nothing gets written. | Gemini and code |
+| 5. The reason | Gemini says what each finding is about. Code holds that against the quote, turns it into points and picks the best one. Under 5 of 10, nothing gets written. | Gemini and code |
 | 6. The draft | Gemini writes 50 to 80 words, and says about them only what is in a quote. Code checks every name, number and phrase. A second Gemini reads it as the person who would get it. One rewrite if something is wrong. | Gemini and code |
 | 7. Your call | Edit it, ask for changes, approve it or skip it. | You |
 
@@ -31,11 +31,13 @@ Many news sites shut AI tools out. For those, the second Gemini searches for the
 Gemini 3.1 Flash-Lite makes mistakes that bigger models don't, so no question leaves it much room.
 
 - The searches are written out for it, word for word. It only completes two of them.
+- Interviews, changes and bad news each have a list of their own to fill, so that none of them gets forgotten.
 - It has to judge every finding by its number, and it can name only sources that exist.
-- When it says that a finding is about a problem we solve, it has to point to the words. Code looks for them in the quote.
+- When it says that a finding is about a problem we solve, it has to point to the words. Code looks for them in the quote, and checks that they have something to do with the problem.
+- Two steps ask whose words a quote is. An email says "you told" only if both say it was that person.
 - Code looks for job cuts, breaches and lawsuits as well, because the model misses some.
-- The email follows a recipe of four sentences, with one example.
-- About one request in twenty never got an answer. After 25 silent seconds the app asks again.
+- The email follows a recipe of four sentences, with one example. The second reader gets its claims with numbers, so it can't object to one that isn't there.
+- About one request in ten goes silent. After 8 seconds the app sends the question again next to the first one, and takes whichever answer comes first.
 
 ## Start it
 
@@ -124,4 +126,4 @@ The tests say nothing about how well Gemini searches and writes. For that there 
 node scripts/live-check.ts https://your-site.vercel.app
 ```
 
-It runs the six examples and prints every search, page, score and draft, with the time and cost of each step. It flags every run that didn't end as expected. It spends about a dollar each time, if Google's free searches are used up.
+It runs the six examples and prints every search, page, score and draft, with the time and cost of each step. It flags every run that didn't end as expected. All six cost about 60 cents, or a few cents while Google's free searches last.

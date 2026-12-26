@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_PLAYBOOK } from "@/playbook/default";
 import { prove } from "@/process/steps/proof";
 import {
   explainNoDraft,
@@ -117,7 +118,12 @@ describe("a finding that nobody could confirm", () => {
     const copied = text === null ? null : { text, fromGoogle: false };
     const proof = prove(finding, person, copied, TODAY);
     const findings = worthJudging([finding], [proof]);
-    return { findings, judgements: judge(findings, [proof], answer, TODAY) };
+    const judgements = judge(findings, [proof], answer, {
+      who: person,
+      playbook: DEFAULT_PLAYBOOK,
+      today: TODAY,
+    });
+    return { findings, judgements };
   };
 
   it.each([

@@ -57,8 +57,10 @@ describe("when Gemini has a bad day", () => {
     const { run, view } = await start(dana);
     expect(run.status).toBe("ready");
     expect(requests.filter((r) => r.step === "person")).toHaveLength(2);
-    // A search that broke off isn't left waiting.
+    // A search that broke off isn't left waiting, and none is listed twice.
     expect(view.activity.every((a) => a.ok !== null)).toBe(true);
+    const listed = view.activity.map((a) => `${a.step}, ${a.text}, ${a.url}`);
+    expect(listed).toHaveLength(new Set(listed).size);
   });
 
   it("tells the rep why it asks again, until the next sign of life", async () => {
