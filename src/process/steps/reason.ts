@@ -210,7 +210,7 @@ export function explainNoDraft(
       text:
         findings.length === 0
           ? "Nothing from the last 12 months is about this person, their team or a change at their company that touches what we do."
-          : "Nothing that was found could be proven on its own page.",
+          : "Nothing that was found could be proven on its own page. If you can open one of those pages, paste its words below.",
       bestId: null,
       lookAgainOn,
     };
