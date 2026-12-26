@@ -27,11 +27,15 @@ const person: Person = {
 function check(
   id: Draft["checks"][number]["id"],
   opening: string,
-  { requests = [] as string[], ownWords = ["F1"] } = {},
+  {
+    requests = [] as string[],
+    ownWords = ["F1"],
+    question = "Which day would you drop first?",
+  } = {},
 ) {
   const sentences = [
     { text: opening, source: "F1" },
-    { text: "Which day would you drop first?", source: null },
+    { text: question, source: null },
   ];
   const checks = checkDraft(
     { subject: "eleven days", sentences },
@@ -75,6 +79,11 @@ it("never puts words in their mouth", () => {
   expect(claims(opening, { ownWords: [] })).toContain("“You told” isn't true.");
   const plain = "Your close takes eleven days at Macy's.";
   expect(claims(plain, { ownWords: [] })).toBeNull();
+  const question = "Is it slow because, as you said, there are many entities?";
+  expect(claims(plain, { ownWords: [], question })).toContain("“you said”");
+  // Unless the rep was there.
+  const requests = ["She told me over lunch that it's because of the entities"];
+  expect(claims(plain, { ownWords: [], question, requests })).toBeNull();
 });
 
 it("writes to them, not about them", () => {

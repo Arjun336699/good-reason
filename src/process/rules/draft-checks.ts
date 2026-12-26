@@ -67,8 +67,11 @@ function checkOpening({ sentences }: DraftText, context: DraftContext): Check {
   return result("opening", label, problem);
 }
 
-const THEY_SAID_SO =
-  /\byou(?:['’]ve| have)? (?:told|said|mentioned|wrote|explained|shared|described|talked|spoke)\b/i;
+const SAID =
+  "told|said|mentioned|wrote|explained|shared|described|talked|spoke";
+const THEY_SAID_SO = new RegExp(`\\byou(?:['’]ve| have)? (?:${SAID})\\b`, "i");
+/** The rep may know of a talk that nobody else heard. */
+const REP_WAS_THERE = new RegExp(`\\b(?:${SAID}|met)\\b`, "i");
 
 function checkClaims({ sentences }: DraftText, context: DraftContext): Check {
   const label = "Every claim has a source";
@@ -91,6 +94,7 @@ function checkClaims({ sentences }: DraftText, context: DraftContext): Check {
     playbook.company,
     playbook.sender.name,
   ]);
+  const repWasThere = requests.some((text) => REP_WAS_THERE.test(text));
 
   for (const { text, source } of sentences) {
     if (source === "rep") continue;
@@ -105,15 +109,18 @@ function checkClaims({ sentences }: DraftText, context: DraftContext): Check {
     if (missing) {
       return result("claims", label, `“${missing}” isn't in any source.`);
     }
-    if (source?.startsWith("F") && !ownWords.includes(source)) {
-      const [says] = text.match(THEY_SAID_SO) ?? [];
-      if (says) {
-        return result(
-          "claims",
-          label,
-          `“${says}” isn't true. These aren't their own words, so say what happened instead.`,
-        );
-      }
+    const saidSo =
+      repWasThere ||
+      (source?.startsWith("F")
+        ? ownWords.includes(source)
+        : ownWords.length > 0);
+    const [says] = text.match(THEY_SAID_SO) ?? [];
+    if (says && !saidSo) {
+      return result(
+        "claims",
+        label,
+        `“${says}” isn't true. These aren't their own words, so say what happened instead.`,
+      );
     }
   }
   if (!sentences.some((s) => s.source?.startsWith("F") || s.source === "rep")) {
