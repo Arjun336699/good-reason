@@ -34,7 +34,17 @@ const troubles = new Map<string, string[]>([
   ["Garbled", ["schema"]],
   ["Refused", ["refusal"]],
   ["Dropped", ["drop"]],
+  ["Flooded", ["overloaded_midway"]],
+  ["Penniless", ["no_credit"]],
+  ["Searchless", ["no_search"]],
 ]);
+
+/** The API's own words for a request it turns down. */
+const REFUSALS: Record<string, string> = {
+  no_credit:
+    "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.",
+  no_search: "Web search is not enabled for this organization.",
+};
 
 const calls = new Map<string, number>();
 
@@ -174,7 +184,7 @@ async function stream(
   response: ServerResponse,
   blocks: Block[],
   stopReason: string,
-  options: { dropAfter?: number } = {},
+  options: { dropAfter?: number; overloadedAfter?: number } = {},
 ): Promise<void> {
   response.writeHead(200, { "content-type": "text/event-stream" });
   const send = (type: string, data: object) =>
@@ -204,6 +214,13 @@ async function stream(
   for (const [index, block] of blocks.entries()) {
     if (options.dropAfter === index) {
       response.destroy();
+      return;
+    }
+    if (options.overloadedAfter === index) {
+      send("error", {
+        error: { type: "overloaded_error", message: "Overloaded" },
+      });
+      response.end();
       return;
     }
     if (block.type === "server_tool_use") {
@@ -300,6 +317,16 @@ async function handle(
     );
     return;
   }
+  if (trouble && REFUSALS[trouble]) {
+    response.writeHead(400, { "content-type": "application/json" });
+    response.end(
+      JSON.stringify({
+        type: "error",
+        error: { type: "invalid_request_error", message: REFUSALS[trouble] },
+      }),
+    );
+    return;
+  }
   const blocks = contentFor(step, scenario);
   if (trouble === "refusal") return stream(response, [], "refusal");
   if (trouble === "schema") {
@@ -311,6 +338,8 @@ async function handle(
   }
   if (trouble === "drop")
     return stream(response, blocks, "end_turn", { dropAfter: 2 });
+  if (trouble === "overloaded_midway")
+    return stream(response, blocks, "end_turn", { overloadedAfter: 2 });
   if (trouble === "pause")
     return stream(response, blocks.slice(0, 2), "pause_turn");
   await sleep(DELAY);

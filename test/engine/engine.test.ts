@@ -464,12 +464,26 @@ describe("when Claude has a bad day", () => {
     ).toHaveLength(1);
   });
 
-  it("says so in plain words, and can be tried again", async () => {
+  it("tries again when Claude gets too busy halfway through an answer", async () => {
+    const { run } = await start(
+      prospect("Flooded Dana Whitlock", "Corvane Foods"),
+    );
+    expect(run.status).toBe("ready");
+  });
+
+  it.each([
+    ["Refused", "Claude declined to research this prospect."],
+    ["Penniless", "The Claude account is out of credit."],
+    [
+      "Searchless",
+      "Web search is switched off in the Claude Console, under Capabilities.",
+    ],
+  ])("says so in plain words, and can be tried again: %s", async (word, words) => {
     const { id, run, view } = await start(
-      prospect("Refused Dana Whitlock", "Corvane Foods"),
+      prospect(`${word} Dana Whitlock`, "Corvane Foods"),
     );
     expect(run.status).toBe("failed");
-    expect(view.failure).toBe("Claude declined to research this prospect.");
+    expect(view.failure).toBe(words);
     const again = await decide(id, { do: "try_again" });
     expect(again.run.status).toBe("ready");
     expect(again.view.failure).toBeNull();

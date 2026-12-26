@@ -282,46 +282,52 @@ function readAnswer<Schema extends z.ZodType>(
   }
 }
 
+/**
+ * What a rep should read when no answer comes. This goes by the kind of error, not only by
+ * its HTTP status, because an answer that is already coming in can still break off.
+ */
 function explain(error: unknown, costUsd: number): Error {
+  const problem = (text: string, worthRetrying = false) =>
+    new ClaudeProblem(text, costUsd, worthRetrying);
+
   if (error instanceof ClaudeProblem) return error;
   if (error instanceof Anthropic.APIUserAbortError) return error;
-  if (error instanceof Anthropic.AuthenticationError) {
-    return new ClaudeProblem("The Claude API key isn't valid.", costUsd);
+  if (error instanceof Anthropic.APIConnectionError) {
+    return problem("The connection to Claude dropped.", true);
   }
   if (error instanceof Anthropic.APIError) {
-    const detail = error.message;
-    if (/credit balance|billing/i.test(detail)) {
-      return new ClaudeProblem("The Claude account is out of credit.", costUsd);
+    const { status, type, message } = error;
+    if (type === "authentication_error" || status === 401) {
+      return problem("The Claude API key isn't valid.");
     }
-    if (/usage limit|spend limit/i.test(detail)) {
-      return new ClaudeProblem(
-        "The Claude account has reached its spending limit.",
-        costUsd,
+    if (type === "billing_error" || /credit balance/i.test(message)) {
+      return problem("The Claude account is out of credit.");
+    }
+    if (/usage limits|spend limit/i.test(message)) {
+      return problem("The Claude account has reached its spending limit.");
+    }
+    if (/web (search|fetch).*not enabled/i.test(message)) {
+      return problem(
+        "Web search is switched off in the Claude Console, under Capabilities.",
       );
     }
-    if (
-      error instanceof Anthropic.RateLimitError ||
-      error instanceof Anthropic.InternalServerError
-    ) {
-      return new ClaudeProblem("Claude is busy right now.", costUsd, true);
-    }
-    if (error instanceof Anthropic.APIConnectionError) {
-      return new ClaudeProblem(
-        "The connection to Claude dropped.",
-        costUsd,
+    if (type === "rate_limit_error" || status === 429) {
+      return problem(
+        "The Claude account has used up its limit for this minute.",
         true,
       );
     }
-    console.error("Claude request failed", error.status, detail);
-    return new ClaudeProblem("Claude didn't accept the request.", costUsd);
+    if (BUSY.has(type ?? "") || (status ?? 0) >= 500) {
+      return problem("Claude is busy right now.", true);
+    }
+    console.error("Claude request failed", status, message);
+    return problem("Claude didn't accept the request.");
   }
   if (error instanceof Anthropic.AnthropicError) {
     console.error("Claude stream failed", error.message);
-    return new ClaudeProblem(
-      "The connection to Claude dropped.",
-      costUsd,
-      true,
-    );
+    return problem("The connection to Claude dropped.", true);
   }
   return error instanceof Error ? error : new Error(String(error));
 }
+
+const BUSY = new Set(["overloaded_error", "api_error", "timeout_error"]);
