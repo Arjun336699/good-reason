@@ -1,0 +1,62 @@
+import { expect, it } from "vitest";
+import { DEFAULT_PLAYBOOK } from "@/playbook/default";
+import { checkDraft } from "@/process/rules/draft-checks";
+import type { Finding, Person } from "@/process/types";
+
+const finding: Finding = {
+  id: "F1",
+  about: "said_it",
+  title: "Close takes eleven days across 14 entities",
+  summary: "He said the close takes eleven days, because of 14 entities.",
+  quote: "our close still takes eleven days",
+  url: "https://news.example/close",
+  publisher: "Finance Weekly",
+  date: "2026-12-10",
+};
+const person: Person = {
+  name: "Owen Baptiste",
+  firstName: "Owen",
+  role: "Head of Finance",
+  company: "Macy's",
+  companyAliases: [],
+  since: null,
+  source: null,
+};
+
+/** The claims check for a draft that opens like this. Null when it passes. */
+function claims(opening: string, requests: string[] = []) {
+  const sentences = [
+    { text: opening, source: "F1" },
+    { text: "Which day would you drop first?", source: null },
+  ];
+  const checks = checkDraft(
+    { subject: "eleven days", sentences },
+    {
+      reasonId: "F1",
+      findings: [finding],
+      playbook: DEFAULT_PLAYBOOK,
+      person,
+      caution: null,
+      requests,
+    },
+  );
+  return checks.find((check) => check.id === "claims")?.detail;
+}
+
+it("lets a draft say what the quote says", () => {
+  expect(
+    claims("You told Finance Weekly that the close at Macy's takes 11 days."),
+  ).toBeNull();
+});
+
+it("goes by the quote, not by Claude's own summary of the page", () => {
+  expect(claims("Your 14 entities take eleven days to close.")).toBe(
+    "“14” isn't in any source.",
+  );
+});
+
+it("lets in what only the rep can know, once they have asked for it", () => {
+  const opening = "We met in Chicago, where you said the close takes 11 days.";
+  expect(claims(opening)).toBe("“Chicago” isn't in any source.");
+  expect(claims(opening, ["Mention that we met in Chicago"])).toBeNull();
+});

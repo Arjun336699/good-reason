@@ -11,6 +11,7 @@ import type {
   Person,
   Proof,
 } from "../types";
+import { origin } from "./news";
 
 /**
  * Step 5. Which finding is a good reason to write? Claude labels each proven finding.
@@ -85,7 +86,7 @@ export function reasonPrompt(person: Person, findings: Finding[]): string {
 Findings
 ${findings
   .map(
-    (f) => `${f.id} (${f.publisher}, ${f.date ?? "no date"})
+    (f) => `${f.id} (${origin(f)}, ${f.date ?? "no date"})
 Title: ${f.title}
 What happened: ${f.summary}
 Quote: "${f.quote}"`,

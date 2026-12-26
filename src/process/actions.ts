@@ -3,7 +3,7 @@ import { EventLog, type Progress, type Run, saveRun } from "@/store/runs";
 import { addContact, getPlaybook } from "@/store/workspace";
 import { readBody } from "./letter";
 import { checkDraft } from "./rules/draft-checks";
-import { newState, type Stage } from "./state";
+import { newState, requestsIn, type Stage } from "./state";
 import { proofsUsed } from "./steps/draft";
 import type { Draft, EventBody, Prospect, RunStatus, Step } from "./types";
 
@@ -277,6 +277,7 @@ async function edit(run: Run, subject: string, body: string): Promise<void> {
         playbook: await getPlaybook(run.workspaceId),
         person,
         caution,
+        requests: requestsIn(run.state),
       },
     ),
     coldRead: null,

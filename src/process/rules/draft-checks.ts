@@ -1,5 +1,6 @@
 import type { Playbook } from "@/playbook/types";
 import type { Caution, Check, Finding, Person, Sentence } from "../types";
+import { evidenceFrom, missingFrom } from "./facts";
 import { countWords, wordsOnly } from "./text";
 
 /**
@@ -18,6 +19,8 @@ export type DraftContext = {
   playbook: Playbook;
   person: Person;
   caution: Caution | null;
+  /** What the rep has asked to change. They may put in facts that only they know. */
+  requests: string[];
 };
 
 export function checkDraft(draft: DraftText, context: DraftContext): Check[] {
@@ -56,47 +59,39 @@ function checkOpening({ sentences }: DraftText, context: DraftContext): Check {
 
 function checkClaims({ sentences }: DraftText, context: DraftContext): Check {
   const label = "Every claim has a source";
-  const { findings, playbook, person } = context;
-  const texts = new Map<string, string>();
-  for (const f of findings) {
-    texts.set(
-      f.id,
-      [f.quote, f.summary, f.title, f.publisher, f.date].join(" "),
-    );
-  }
-  for (const p of playbook.proofs) texts.set(p.id, `${p.text} ${p.quote}`);
-
-  // Names and numbers may also come from what we know for certain.
-  const known = [
+  const { findings, playbook, person, requests } = context;
+  // Only the quote is proven. The title and the summary are Claude's own words.
+  const sources = new Map([
+    ...findings.map(
+      (f) => [f.id, `${f.quote}\n${f.publisher}\n${f.date}`] as const,
+    ),
+    ...playbook.proofs.map((p) => [p.id, `${p.text}\n${p.quote}`] as const),
+  ]);
+  // A sentence may lean on any source the rep can see, and on what we know for certain.
+  const evidence = evidenceFrom([
+    ...sources.values(),
+    ...requests,
     person.name,
     person.role,
     person.company,
     ...person.companyAliases,
     playbook.company,
     playbook.sender.name,
-  ].join(" ");
+  ]);
 
   for (const { text, source } of sentences) {
     if (source === "rep") continue;
-    if (source !== null && !texts.has(source)) {
+    if (source !== null && !sources.has(source)) {
       return result(
         "claims",
         label,
         `“${text}” points to a source that doesn't exist.`,
       );
     }
-    // A sentence may lean on any finding or proof point the rep can see on the page.
-    const evidence = `${[...texts.values()].join(" ")} ${known}`;
-    const number = numbersIn(text).find(
-      (n) => !numbersIn(evidence).includes(n),
-    );
-    if (number) {
-      return result("claims", label, `“${number}” isn't in any source.`);
+    const missing = missingFrom(evidence, text);
+    if (missing) {
+      return result("claims", label, `“${missing}” isn't in any source.`);
     }
-    const name = namesIn(text).find(
-      (n) => !` ${wordsOnly(evidence)} `.includes(` ${wordsOnly(n)} `),
-    );
-    if (name) return result("claims", label, `“${name}” isn't in any source.`);
   }
   if (!sentences.some((s) => s.source?.startsWith("F") || s.source === "rep")) {
     return result("claims", label, "No sentence is tied to a finding.");
@@ -195,58 +190,4 @@ function checkCaution(
     label,
     word ? `“${word}” is a bad word to use right after the news.` : null,
   );
-}
-
-const NUMBER_WORDS: Record<string, string> = {
-  two: "2",
-  three: "3",
-  four: "4",
-  five: "5",
-  six: "6",
-  seven: "7",
-  eight: "8",
-  nine: "9",
-  ten: "10",
-  eleven: "11",
-  twelve: "12",
-};
-
-/** Every number in the text, with "six" and "6x" both read as 6. */
-function numbersIn(text: string): string[] {
-  const digits = text.match(/\d[\d,.]*/g) ?? [];
-  const words = wordsOnly(text)
-    .split(" ")
-    .flatMap((word) => NUMBER_WORDS[word] ?? []);
-  return [
-    ...digits.map((d) => d.replace(/,/g, "").replace(/\.$/, "")),
-    ...words,
-  ];
-}
-
-const NOT_NAMES = new Set(
-  "I I'm I've I'd I'll AI CFO CEO COO CTO CIO CRO VP SVP EVP AP AR ERP HR IT PR PRs M&A SOX AML KYC US UK EU Q1 Q2 Q3 Q4 January February March April May June July August September October November December Monday Tuesday Wednesday Thursday Friday Saturday Sunday English American European British".split(
-    " ",
-  ),
-);
-
-/** Capitalised words that don't start a sentence: people, companies, products. */
-function namesIn(sentence: string): string[] {
-  const words = sentence.replace(/[“”"()]/g, "").split(/\s+/);
-  const names: string[] = [];
-  let current: string[] = [];
-  const flush = () => {
-    if (current.length) names.push(current.join(" "));
-    current = [];
-  };
-  words.forEach((raw, index) => {
-    const word = raw.replace(/[.,;:?!]+$/, "").replace(/[’']s$/, "");
-    const isName =
-      index > 0 &&
-      /^\p{Lu}[\p{L}\p{N}&.-]+$/u.test(word) &&
-      !NOT_NAMES.has(word);
-    if (isName) current.push(word);
-    if (!isName || raw !== word) flush();
-  });
-  flush();
-  return names;
 }

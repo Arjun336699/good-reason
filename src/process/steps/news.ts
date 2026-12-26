@@ -58,7 +58,8 @@ What makes a good finding, best first
 How to work
 - Start with the person, then their team, then the company. Two or three searches usually show whether there is anything.
 - Report a finding only if you opened its page and can copy a quote from it. Search results alone are not enough. If a page doesn't open, look for another one that has the same words, such as the press release.
-- Copy quotes letter by letter. A program compares each one with the page and throws the finding away if the words aren't there.
+- Copy quotes letter by letter. A program compares each one with the page and throws the finding away if the words aren't there. You may skip a few words with "…".
+- The email can only use what is in a quote. So choose the words that carry the fact, with its names and numbers.
 - Give the date printed on the page. If there is none, use null.
 - Check that each page is about this person at this company, not a namesake.
 - Report recent bad news too: job cuts, lawsuits, missed results, a breach. The rep has to know. A later step makes sure it isn't used.
@@ -86,6 +87,11 @@ export function pastedOnlyPrompt(
   return `${newsPrompt(person, note, today)}
 
 The web search is already done. Report only what the pasted text shows.`;
+}
+
+/** Where a finding comes from, in words for Claude. */
+export function origin({ url, publisher }: Finding): string {
+  return url ? publisher : "pasted by the rep";
 }
 
 export function toFinding(raw: unknown, id: string): Finding | null {

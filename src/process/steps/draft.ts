@@ -12,6 +12,7 @@ import type {
   Person,
   Sentence,
 } from "../types";
+import { origin } from "./news";
 
 /**
  * Step 6. The draft. One Claude call writes it, code checks it, and a second call reads
@@ -50,12 +51,12 @@ ${playbook.voice}
 
 The email: 3 or 4 sentences, 50 to 80 words
 1. Open with the reason. Name the specific thing, the way a well-informed person would mention it in conversation. State it as a fact about them. Don't say that you saw, read or noticed it, and don't praise it.
-2. Say what that probably means for their work. This is the part that only someone who thought about them could write.
+2. Say what that probably means for their work. This is the part that only someone who thought about them could write. It is a guess, so word it as one.
 3. One sentence about us, resting on one proof point. Say no more than the proof point says.
 4. End with one question they can answer in a line from their phone. Ask about their situation, not for a meeting.
 
 Rules
-- Use only facts from the findings and proof points you are given. Never add a number, a name or a customer.
+- What you say about them has to be in the quotes. The note under a quote only helps you to understand it. Never add a number, a name or a customer.
 - If they said it in public, you may name the place in a few words, as in "you told Fortune". Otherwise leave out how you know. Never sound as if you follow them around.
 - Put the timing in only if it matters, and never call something "recent" that isn't.
 - Short words, short sentences. No exclamation marks, no long dashes, no lists, no links.
@@ -72,6 +73,8 @@ export type DraftBrief = {
   caution: Caution | null;
   /** What the rep asked to change, with the version they were looking at. */
   request: { text: string; previous: Draft | null } | null;
+  /** Everything the rep has asked for so far. It may hold facts that only they know. */
+  requests: string[];
 };
 
 export function draftPrompt(
@@ -90,7 +93,7 @@ export function draftPrompt(
     `The reason to write\n${describe(reason, today)}\nWhy it matters to them: ${judgement.why}`,
     problem ? `The problem it touches: ${problem.name}` : "",
     others.length
-      ? `Background you may lean on, but don't open with\n${others.map((f) => describe(f, today)).join("\n")}`
+      ? `Background you may lean on, but don't open with\n${others.map((f) => describe(f, today)).join("\n\n")}`
       : "",
     playbook.proofs.length
       ? `Proof points about us. Use one at most.\n${(proofs.length ? proofs : playbook.proofs).map((p) => `${p.id}: ${p.text}`).join("\n")}`
@@ -122,7 +125,9 @@ Write a new version that fixes this. Don't mention the first one.`;
 }
 
 function describe(f: Finding, today: Date): string {
-  return `${f.id}: ${f.summary} (${f.publisher}, ${describeAge(f.date, today)}) Quote: "${f.quote}"`;
+  return `${f.id} (${origin(f)}, ${describeAge(f.date, today)})
+Quote: "${f.quote}"
+Note: ${f.summary}`;
 }
 
 function showDraft(draft: Pick<Draft, "subject" | "sentences">): string {
@@ -168,7 +173,7 @@ export const ColdReadAnswer = z.object({
   reads_as: z
     .enum(["homework", "sales", "automated", "flattery"])
     .describe(
-      "homework: written by someone who knows my situation. sales: about their product. automated: a template. flattery: praise to get my attention.",
+      "homework: it is about my situation, and what it says about the sender fits that. sales: mostly about their product. automated: a template. flattery: praise to get my attention.",
     ),
   goes_too_far: z
     .string()
@@ -187,13 +192,34 @@ export type ColdReadAnswer = z.infer<typeof ColdReadAnswer>;
 
 export const coldReadSystem = `You are the person this email is addressed to. You don't know the sender. You read it between two meetings, on your phone, and you have seen a thousand sales emails.
 
-Answer honestly, not kindly. Most cold emails could go to anyone. Then compare each claim with its source, as a careful colleague of the sender would: a claim goes too far if it is stronger, wider or more certain than the source.`;
+Answer honestly, not kindly. Most cold emails could go to anyone. Then compare each claim with its source, as a careful colleague of the sender would. A claim goes too far if it is stronger, wider or more certain than the source. A guess about what the news means for your work is fine, as long as it is worded as a guess and you could nod at it.`;
 
 export function coldReadPrompt(
-  person: Person,
+  { person, reason, others, requests }: DraftBrief,
   draft: { subject: string; sentences: Sentence[] },
-  sources: { id: string; text: string }[],
+  playbook: Playbook,
+  today: Date,
 ): string {
+  const sources = new Map([
+    ...[reason, ...others].map(
+      (f) =>
+        [
+          f.id,
+          `${f.about === "said_it" ? "your own words, " : ""}${origin(f)}, ${describeAge(f.date, today)}: "${f.quote}"`,
+        ] as const,
+    ),
+    ...playbook.proofs.map(
+      (p) =>
+        [
+          p.id,
+          `what ${playbook.company} may say about itself: "${p.text}"`,
+        ] as const,
+    ),
+  ]);
+  const claims = draft.sentences.flatMap((s) => {
+    const source = sources.get(s.source ?? "");
+    return source ? [`- "${s.text}" rests on ${source}`] : [];
+  });
   return `You are ${person.name}, ${person.role} at ${person.company}.
 
 Subject: ${draft.subject}
@@ -202,12 +228,7 @@ ${greeting(person)}
 ${draft.sentences.map((s) => s.text).join(" ")}
 
 What the claims rest on
-${draft.sentences
-  .flatMap((s) => {
-    const source = sources.find((x) => x.id === s.source);
-    return source ? [`- "${s.text}" rests on: ${source.text}`] : [];
-  })
-  .join("\n")}`;
+${claims.join("\n")}${requests.map((text) => `\n- The sender asked for this change, and may know things first-hand: "${text}"`).join("")}`;
 }
 
 export function toColdRead(answer: ColdReadAnswer): ColdRead {

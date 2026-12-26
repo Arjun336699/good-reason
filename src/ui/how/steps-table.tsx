@@ -24,7 +24,7 @@ const WHAT_HAPPENS: Record<Step, { does: string; by: string }> = {
     by: "Claude and code",
   },
   draft: {
-    does: "Claude writes 50 to 80 words around that one reason. Code checks each name and number against the sources, and a second Claude reads it as the person who would get it.",
+    does: "Claude writes 50 to 80 words around that one reason. Code checks each name and number against the quotes, and a second Claude reads it as the person who would get it.",
     by: "Claude and code",
   },
   review: {

@@ -38,6 +38,13 @@ export type RunState = {
   lookAgainOn: string | null;
 };
 
+/** Everything the rep has asked to change so far, this time included. */
+export function requestsIn({ drafts, request }: RunState): string[] {
+  return [...drafts.map((draft) => draft.askedFor), request].filter(
+    (text) => text !== null,
+  );
+}
+
 export function newState(): RunState {
   return {
     next: "records",

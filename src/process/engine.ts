@@ -19,7 +19,7 @@ import { addDays } from "./rules/dates";
 import { checkDraft } from "./rules/draft-checks";
 import { LOOK_AGAIN_DAYS } from "./rules/score";
 import { quoteIsOnPage } from "./rules/text";
-import type { RunState, Stage } from "./state";
+import { type RunState, requestsIn, type Stage } from "./state";
 import {
   ColdReadAnswer,
   coldReadChecks,
@@ -479,6 +479,7 @@ async function draft(work: Work): Promise<Result> {
     ),
     caution: state.caution,
     request: state.request ? { text: state.request, previous } : null,
+    requests: requestsIn(state),
   };
 
   log.add("draft", { kind: "step_started" });
@@ -555,6 +556,7 @@ async function write(
     playbook,
     person: brief.person,
     caution: brief.caution,
+    requests: brief.requests,
   });
   const drafted: Draft = {
     ...base,
@@ -573,7 +575,7 @@ async function write(
 
   const { value: read } = await work.ask({
     system: coldReadSystem,
-    prompt: coldReadPrompt(brief.person, text, sourcesFor(brief, playbook)),
+    prompt: coldReadPrompt(brief, text, playbook, work.today),
     schema: ColdReadAnswer,
     effort: "low",
   });
@@ -582,19 +584,6 @@ async function write(
     checks: [...checks, ...coldReadChecks(read)],
     coldRead: toColdRead(read),
   };
-}
-
-function sourcesFor(brief: DraftBrief, playbook: Playbook) {
-  return [
-    ...[brief.reason, ...brief.others].map((f) => ({
-      id: f.id,
-      text: `${f.publisher}: "${f.quote}"`,
-    })),
-    ...playbook.proofs.map((p) => ({
-      id: p.id,
-      text: `our site: "${p.quote}"`,
-    })),
-  ];
 }
 
 const failures = (d: Draft) => d.checks.filter((check) => !check.ok).length;

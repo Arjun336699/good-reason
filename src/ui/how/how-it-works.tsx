@@ -24,11 +24,12 @@ export function HowItWorks() {
           which reason wins. You have the last word.
         </p>
       </header>
-      <Part
-        title="From a name to a draft"
-        about="At the bottom of each run is a record of who did what, and when: Claude, code, or you."
-      >
+      <Part title="From a name to a draft">
         <StepsTable />
+        <p className="mt-3 text-ink-2">
+          Each run keeps a record at the bottom of its page: who did what, and
+          when.
+        </p>
       </Part>
       <Part
         title="How a reason earns its place"

@@ -15,7 +15,7 @@ Built for the Zamp case study, problem statement 3 (personalised outreach).
 | 3. What's new | News, interviews, job ads and company pages of the last 12 months, with the exact words that matter. | Claude |
 | 4. Proof | Each quote has to be on its page, word for word. If it isn't, the finding is out. | Code |
 | 5. The reason | Claude says what each finding is about. Code turns that into points and picks the best one. Under 5 of 10, nothing gets written. | Claude and code |
-| 6. The draft | Claude writes 50 to 80 words. Code checks every name, number and phrase. A second Claude reads it as the person who would get it. One rewrite if something is wrong. | Claude and code |
+| 6. The draft | Claude writes 50 to 80 words, and says about them only what is in a quote. Code checks every name, number and phrase. A second Claude reads it as the person who would get it. One rewrite if something is wrong. | Claude and code |
 | 7. Your call | Edit it, ask for changes, approve it or skip it. | You |
 
 The idea behind the split: Claude is good at reading and writing, so it does that. Whether a quote is real, which reason wins and whether a draft may pass are questions with one right answer, so code answers them, the same way every time. Claude never sees the points.

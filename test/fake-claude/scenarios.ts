@@ -526,7 +526,8 @@ export const SCENARIOS: Scenario[] = [
             title: "Six weeks to approve a new supplier",
             summary:
               "On a panel she said approving a supplier takes her team six weeks.",
-            quote: "By the time the paperwork is done, the season is half over",
+            quote:
+              "it takes her team six weeks to approve a new supplier. “By the time the paperwork is done, the season is half over”",
             url: "https://supplyforum.example/panel-supplier-onboarding",
             publisher: "Supply Forum",
             date: day(38),
@@ -656,7 +657,7 @@ export const SCENARIOS: Scenario[] = [
         subject: "four finance systems",
         sentences: [
           {
-            text: "You run four finance systems since the Kestrel deal and would like to run one.",
+            text: "You now run four finance systems and would like to run one.",
             source: "F1",
           },
           {
@@ -757,7 +758,8 @@ export const SCENARIOS: Scenario[] = [
             title: "His month-end close takes eleven days",
             summary:
               "He wrote that the close takes eleven days because of three systems.",
-            quote: "our month-end close still takes eleven days",
+            quote:
+              "our month-end close still takes eleven days: three systems and a lot of spreadsheets",
             url: "https://owenbaptiste.example",
             publisher: "Owen Baptiste's site",
             date: day(15),
