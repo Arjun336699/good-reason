@@ -4,7 +4,7 @@ import { personIsOnPage, sameCompany, sameName } from "../rules/names";
 import { quoteIsOnPage, webAddress } from "../rules/text";
 import type { Person, Prospect, Question, Source } from "../types";
 import type { Copied, ToCopy } from "./copy";
-import { HOW_TO_SEARCH } from "./searching";
+import { HOW_TO_SEARCH, query, sendThese } from "./searching";
 
 /**
  * Step 2. Is this the right person, and still in that job? Gemini searches. Code decides
@@ -102,6 +102,19 @@ Job title on the list: ${prospect.role || "not given"}
 What the rep already knows: ${prospect.note || "nothing"}`;
 }
 
+/** One search can miss someone whom the next one finds, so "nobody" has to be said twice. */
+export function secondLookPrompt(prospect: Prospect, today: Date): string {
+  const { name, company, role } = prospect;
+  const searches = [
+    query(name, company),
+    query(name, role),
+    company && query(company, role || "leadership team"),
+  ];
+  return `${personPrompt(prospect, today)}
+
+A first look found nobody. ${sendThese([...new Set(searches.filter(Boolean))])}`;
+}
+
 /** False for someone who was named for the job, but isn't there yet. */
 export function hasStarted({ since }: Person, today: Date): boolean {
   return (ageInDays(since, today) ?? 0) >= 0;
@@ -112,6 +125,9 @@ export function jobOf(person: Person, today: Date): string {
   const job = `${person.role} at ${person.company}`;
   return hasStarted(person, today) ? job : `next ${job}, from ${person.since}`;
 }
+
+export const foundNobody = ({ people, is_private_person }: PersonAnswer) =>
+  is_private_person || people.length === 0;
 
 export type PersonDecision =
   | { person: Person; question: null; result: string }
@@ -137,7 +153,7 @@ export function decidePerson(
     return askAboutMove(prospect, move, mover);
   }
 
-  if (answer.is_private_person || people.length === 0) {
+  if (foundNobody(answer)) {
     return ask([], {
       kind: "not_found",
       title: `Can't tell who ${prospect.name} is`,

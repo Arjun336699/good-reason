@@ -12,7 +12,6 @@ import type {
   Person,
   Sentence,
 } from "../types";
-import { origin } from "./news";
 import { hasStarted, jobOf } from "./person";
 
 /**
@@ -75,7 +74,8 @@ Subject: two new plants
 Rules
 - What you say about them has to be in the quotes. The note under a quote only helps you to understand it. Never add a number, a name or a customer.
 - Write to them as "you", never by their name.
-- Where a source says "their own words", you may name the place in a few words, as in "you told Fortune". For every other source, leave out how you know, and never write that they said it. Never sound as if you follow them around.
+- Where a source says "their own words", you may write "you said". For every other source, leave out how you know, and never write that they said it.
+- Never name the paper, the website or the show. It may only repeat what was said somewhere else, and nobody wants to be followed around.
 - Put the timing in only if it matters, and never call something "recent" that isn't. If the quote says that it was years ago, say so too.
 - Short words, short sentences. No exclamation marks, no long dashes, no lists, no links.
 - These words sound like an ad, so don't use them: ${LIKE_AN_AD}.
@@ -161,15 +161,15 @@ ${problems.map((p) => `- ${p}`).join("\n")}
 Write a new version that fixes this. Don't mention the first one.`;
 }
 
-/** Both the writer and the second reader have to know whose words they are looking at. */
+/**
+ * Both the writer and the second reader have to know whose words they are looking at. They
+ * don't get to hear where those were printed, so that the email can't name it.
+ */
 function whereFrom(f: Finding, { ownWords }: DraftBrief, today: Date): string {
   return [
-    ownWords.includes(f.id) && "their own words",
-    origin(f),
+    ownWords.includes(f.id) ? "their own words" : "someone else's words",
     describeAge(f.date, today),
-  ]
-    .filter(Boolean)
-    .join(", ");
+  ].join(", ");
 }
 
 function showDraft(draft: Pick<Draft, "subject" | "sentences">): string {

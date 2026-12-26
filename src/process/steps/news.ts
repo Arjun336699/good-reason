@@ -15,13 +15,13 @@ export const PASTED = "pasted";
 
 /** Whose story it is. Two steps ask this, and code compares what they say. */
 export const AboutAnswer = z
-  .enum(["said_it", "about_them", "their_team", "their_company"])
+  .enum(["about_them", "their_team", "their_company"])
   .describe(
-    "said_it: the quote is this person's own public words. about_them: something that happened to them. their_team: a project, system or job ad in their area. their_company: news about the whole company.",
+    "about_them: something that happened to this person. their_team: a project, system or job ad in their area. their_company: news about the whole company.",
   );
 
 /** The source comes first and the title after the quote, so that each rests on the last. */
-const FindingAnswer = z.object({
+const PageAnswer = z.object({
   url: z
     .string()
     .describe(`Address of the page, or "${PASTED}" for the rep's own text`),
@@ -34,18 +34,32 @@ const FindingAnswer = z.object({
     .string()
     .nullable()
     .describe("Day it was published: YYYY-MM-DD, or YYYY-MM"),
+});
+const QuoteAnswer = z.object({
   quote: z.string().describe("8 to 40 words copied letter by letter"),
   title: z.string().describe("What happened, in at most 10 plain words"),
   summary: z.string().describe("One plain sentence with the facts"),
+});
+const FindingAnswer = PageAnswer.extend({
+  ...QuoteAnswer.shape,
   about: AboutAnswer,
+});
+
+/** Asked for one sentence of an interview, a small model often takes the wrong one. */
+const InterviewAnswer = PageAnswer.extend({
+  quotes: z
+    .array(QuoteAnswer)
+    .describe(
+      "Two or three from this page, each about something else, in this person's words or in the reporter's. Each one needs a fact: what the team changed, which task or system it is about, how long something takes, how many there are. A feeling, an opinion or a wish is no fact.",
+    ),
 });
 
 /** A list for each kind, because a small model only fills in what has a place of its own. */
 export const NewsAnswer = z.object({
   said_in_public: z
-    .array(FindingAnswer)
+    .array(InterviewAnswer)
     .describe(
-      "Up to three. What this person said or wrote: one finding for each interview, article, podcast, panel or earnings call in the results. Empty if there is none.",
+      "Up to three pages where this person speaks or writes: an interview, article, podcast, panel or earnings call. Empty if there is none.",
     ),
   changed: z
     .array(FindingAnswer)
@@ -59,9 +73,17 @@ export const NewsAnswer = z.object({
     ),
 });
 
-/** All of them in one row, in the order in which they come in. */
-export const findingsIn = (answer: z.infer<typeof NewsAnswer>) =>
+/** The pages and findings in one row, in the order in which they come in. */
+export const entriesOf = (answer: z.infer<typeof NewsAnswer>) =>
   Object.values(answer).flat();
+
+/** Each quote of an interview is a finding of its own. */
+export function apart(entry: unknown): unknown[] {
+  const { data } = InterviewAnswer.safeParse(entry);
+  if (!data) return [entry];
+  const { quotes, ...page } = data;
+  return quotes.map((quote) => ({ ...page, ...quote, about: "said_it" }));
+}
 
 export function newsSystem(playbook: Playbook): string {
   return `You research one person before a sales rep writes to them. Find what happened in the last 12 months that gives the rep a real reason to write: something this person would recognise as being about them and their work.
@@ -82,7 +104,7 @@ How to work
 ${HOW_TO_SEARCH}
 - The email can only use what is in a quote. So choose the words that carry the fact, with its names and numbers. You may skip a few words with "…".
 - A quote has to name the person or the company, or be the person's own words. Words that could be about any company are thrown away.
-- Read all results before you choose. Then fill the three lists, with four to seven findings in all, each from another page. Report fewer only if there is no more. An empty list is a useful answer too.
+- Read all results before you choose. Then fill the three lists, with three to six different pages in all. Report fewer only if there is no more. An empty list is a useful answer too.
 - The rep has to know about bad news. A later step makes sure that no email uses it.
 - Check that each page is about this person at this company, not a namesake.
 - Leave out what is older than 12 months, and internal papers that were never meant for the public, such as memos on Scribd.
@@ -141,8 +163,12 @@ export function origin({ url, publisher }: Finding): string {
 /** People upload papers here that were never meant for the public. Gemini takes them anyway. */
 const UPLOADS = /\b(?:scribd|studocu|course ?hero|slideshare)\b/i;
 
+const AnyFinding = FindingAnswer.extend({
+  about: z.enum(["said_it", ...AboutAnswer.options]),
+});
+
 export function toFinding(raw: unknown, id: string): Finding | null {
-  const { data } = FindingAnswer.safeParse(raw);
+  const { data } = AnyFinding.safeParse(raw);
   if (!data) return null;
   const { url, publisher, title } = data;
   if (url.trim().toLowerCase() === PASTED) {

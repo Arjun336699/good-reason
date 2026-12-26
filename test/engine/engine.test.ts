@@ -43,9 +43,9 @@ describe("the happy path", () => {
       judgement: { points: { story: 4, link: 3, fresh: 3, total: 10 } },
     });
     expect(others.map((f) => [f.finding.id, f.state])).toEqual([
-      ["F2", "possible"],
-      ["F3", "ruled_out"],
-      ["F4", "dropped"],
+      ["F4", "possible"],
+      ["F5", "ruled_out"],
+      ["F2", "dropped"],
     ]);
     expect(others.at(-1)?.proof?.problem).toBe(
       "These words aren't on the page",
@@ -350,7 +350,7 @@ describe("the guards", () => {
     expect(run.status).toBe("stopped");
     expect(view.stop?.title).toBe("Priya wrote to Ingrid Solberg 6 days ago");
     await decide(id, { do: "carry_on" });
-    expect(requests.map((r) => r.step)).toEqual(["person"]);
+    expect(new Set(requests.map((r) => r.step))).toEqual(new Set(["person"]));
   });
 
   it("goes by the name and company the web has, and checks our records again", async () => {
@@ -401,20 +401,26 @@ describe("the guards", () => {
     ]);
   });
 
-  it("says so when nobody can tell who the person is", async () => {
-    const { run, view } = await start(prospect("Zed Nobody", "Nowhere Ltd"));
+  it("looks twice before it says that nobody can tell who the person is", async () => {
+    const { run, view } = await start(
+      prospect("Zed Nobody", "Nowhere Ltd", "CFO"),
+    );
     expect(run.status).toBe("question");
     expect(view.question?.kind).toBe("not_found");
+    expect(requests.map((r) => r.step)).toEqual(["person", "person"]);
+    expect(requests[1].prompt).toContain(
+      "- Zed Nobody Nowhere Ltd\n- Zed Nobody CFO\n- Nowhere Ltd CFO",
+    );
   });
 });
 
 describe("the review", () => {
   it("writes again about another finding", async () => {
     const { id } = await start(prospect("Dana Whitlock", "Corvane Foods"));
-    const { view } = await decide(id, { do: "use_reason", findingId: "F2" });
-    expect(view.findings[0].finding.id).toBe("F2");
+    const { view } = await decide(id, { do: "use_reason", findingId: "F4" });
+    expect(view.findings[0].finding.id).toBe("F4");
     expect(view.drafts).toHaveLength(2);
-    expect(view.drafts[1].reasonId).toBe("F2");
+    expect(view.drafts[1].reasonId).toBe("F4");
   });
 
   it("passes the rep's remark to the writer, with the version it is about", async () => {
@@ -449,7 +455,7 @@ describe("the review", () => {
     expect(draft?.editedByRep).toBe(true);
     expect(draft?.sentences.map((s) => s.source)).toEqual([
       "F1",
-      "F2",
+      "F4",
       "P1",
       "rep",
       "rep",
@@ -468,7 +474,7 @@ describe("the review", () => {
     });
     const pasted = view.findings.find((f) => f.finding.url === null);
     expect(pasted).toMatchObject({
-      finding: { id: "F5", publisher: "Pasted by you" },
+      finding: { id: "F6", publisher: "Pasted by you" },
       proof: { ok: true, dateFrom: "rep" },
     });
     // What was found on the web before is still there, and so is where it looked.

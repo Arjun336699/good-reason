@@ -35,6 +35,7 @@ const finding: Finding = {
 /** What a second reading copied from the page. */
 const COPIED = {
   text: `Shops in trouble\nDec. 17, 2026\n${finding.quote} by spring`,
+  passages: [{ text: `${finding.quote} by spring`, said_by: null }],
   fromGoogle: false,
 };
 
@@ -66,6 +67,43 @@ describe("a finding counts as proven", () => {
     expect(prove({ ...finding, url }, person, copied, TODAY).dateFrom).toBe(
       "page",
     );
+  });
+});
+
+describe("words count as their own", () => {
+  const quote = "We approve a new supplier in six weeks";
+  const own = { ...finding, about: "said_it" as const, quote };
+  const saidBy = (said_by: string | null) => ({
+    text: `Priyanka Raman, Northgate Retail\n${quote}, she said`,
+    passages: [{ text: `${quote}, she said`, said_by }],
+    fromGoogle: false,
+  });
+  const theirOwn = (...given: Parameters<typeof saidBy>) =>
+    prove(own, person, saidBy(...given), TODAY).ownWords ?? false;
+
+  it("only when the page says so", () => {
+    expect(theirOwn("Priyanka Raman, COO")).toBe(true);
+    expect(theirOwn("Tom Ellery")).toBe(false);
+    expect(theirOwn(null)).toBe(false);
+  });
+
+  it("only when the first reading says so too", () => {
+    const news = { ...own, about: "their_team" as const };
+    const { ok, ownWords } = prove(news, person, saidBy("Raman"), TODAY);
+    expect({ ok, ownWords }).toEqual({ ok: true, ownWords: undefined });
+  });
+
+  it("only for the place where the quote is", () => {
+    const page = saidBy(null);
+    const other = { text: "Our buyers are fast", said_by: "Priyanka Raman" };
+    const copied = { ...page, passages: [...page.passages, other] };
+    expect(prove(own, person, copied, TODAY).ownWords).toBeUndefined();
+  });
+
+  it("when the rep pasted them, because nobody else can know", () => {
+    const pasted = { ...own, url: null };
+    const copied = { text: quote, passages: [], fromGoogle: false };
+    expect(prove(pasted, person, copied, TODAY).ownWords).toBe(true);
   });
 });
 
@@ -115,7 +153,8 @@ describe("a finding that nobody could confirm", () => {
     text: string | null,
     answer: ReasonAnswer,
   ) => {
-    const copied = text === null ? null : { text, fromGoogle: false };
+    const copied =
+      text === null ? null : { text, passages: [], fromGoogle: false };
     const proof = prove(finding, person, copied, TODAY);
     const findings = worthJudging([finding], [proof]);
     const judgements = judge(findings, [proof], answer, {

@@ -28,10 +28,14 @@ const dana: Person = {
 };
 
 type Label = ReasonAnswer["findings"][string];
-const judged = (found: Finding, label: Partial<Label>) =>
+const judged = (
+  found: Finding,
+  label: Partial<Label>,
+  proof: Partial<Proof> = {},
+) =>
   judge(
     [found],
-    [PROVEN],
+    [{ ...PROVEN, ...proof }],
     {
       findings: {
         F1: {
@@ -86,26 +90,29 @@ describe("a finding is tied to a problem we solve", () => {
 });
 
 describe("whose story it is", () => {
-  const OWN = "We still type in our invoices by hand";
+  const OWN = finding("We still type in our invoices by hand", "said_it");
+  const team = { about: "their_team" } as const;
+  const story = (...given: Parameters<typeof judged>) =>
+    judged(...given).points.story;
 
-  it.each<[string, Finding, About, number]>([
-    ["their own words", finding(OWN, "said_it"), "said_it", 4],
-    // The two readings don't agree, so an email mustn't say "you told …".
-    ["somebody's words", finding(OWN, "their_team"), "said_it", 2],
-    [
-      "about them, when a paper writes about them",
-      finding("Whitlock's team types in its invoices by hand", "said_it"),
-      "said_it",
-      3,
-    ],
-    [
-      "their company's, when one reading says so",
-      finding("Corvane Foods types in its invoices", "their_company"),
-      "about_them",
-      1,
-    ],
-  ])("%s", (_, found, about, story) => {
-    expect(judged(found, { about }).points.story).toBe(story);
+  it("is told in their own words, when the page shows that", () => {
+    expect(story(OWN, team, { ownWords: true })).toBe(4);
+    // Otherwise "we" can be anybody, and an email mustn't say "you said".
+    expect(story(OWN, team)).toBe(2);
+    expect(judged(OWN, { ...team, words: "invoices" }).ruledOut).toBe(
+      "The quote doesn't say who it is about",
+    );
+  });
+
+  it("is about them, when a paper calls them by name", () => {
+    const quote = "Whitlock's team types in its invoices by hand";
+    expect(story(finding(quote, "said_it"), team, { ownWords: true })).toBe(3);
+  });
+
+  it("is their company's, when one of two readings says so", () => {
+    const quote = "Corvane Foods types in its invoices";
+    expect(story(finding(quote, "their_company"), team)).toBe(1);
+    expect(story(finding(quote, "their_team"), team)).toBe(2);
   });
 
   it("has to be in the quote", () => {

@@ -43,7 +43,8 @@ import {
   toSentences,
 } from "./steps/draft";
 import {
-  findingsIn,
+  apart,
+  entriesOf,
   NewsAnswer,
   newsPrompt,
   newsSystem,
@@ -54,9 +55,11 @@ import {
   basisOf,
   confirm,
   decidePerson,
+  foundNobody,
   PersonAnswer,
   personPrompt,
   personSystem,
+  secondLookPrompt,
 } from "./steps/person";
 import { prove } from "./steps/proof";
 import {
@@ -286,14 +289,21 @@ async function records({
 async function person(work: Work): Promise<Result> {
   const { run, prospect, state, playbook, log, today } = work;
   log.add("person", { kind: "step_started" });
-  const { value } = await work.ask({
-    system: personSystem,
-    prompt: personPrompt(prospect, today),
-    schema: PersonAnswer,
-    effort: "low",
-    web: "search",
-    onActivity: (activity) => log.add("person", activity),
-  });
+  const lookUp = async (prompt: string) => {
+    const { value } = await work.ask({
+      system: personSystem,
+      prompt,
+      schema: PersonAnswer,
+      effort: "low",
+      web: "search",
+      onActivity: (activity) => log.add("person", activity),
+    });
+    return value;
+  };
+  let value = await lookUp(personPrompt(prospect, today));
+  if (!value.move && foundNobody(value)) {
+    value = await lookUp(secondLookPrompt(prospect, today));
+  }
   let decision = decidePerson(prospect, value);
   const basis = basisOf(prospect, decision);
   const copied = basis && (await secondReading(work, "person", basis));
@@ -351,15 +361,21 @@ async function news(work: Work): Promise<Result> {
   const { pastedOnly } = state;
   // What an earlier look found stays, and new findings get the next numbers.
   const earlier = pastedOnly ? state.findings : [];
+  const lastNumber = Number(earlier.at(-1)?.id.slice(1) ?? 0);
   const shown: Finding[] = [];
-  const take = (raw: unknown, index: number): Finding[] => {
-    const finding = toFinding(raw, `F${earlier.length + index + 1}`);
-    if (!finding) return [];
-    if (!isDeepStrictEqual(finding, shown[index])) {
-      shown[index] = finding;
-      log.add("news", { kind: "finding", finding });
-    }
-    return [finding];
+  let number = lastNumber;
+  const take = (entry: unknown, index: number): Finding[] => {
+    // A second version of the answer starts from the beginning.
+    if (index === 0) number = lastNumber;
+    return apart(entry).flatMap((raw) => {
+      const finding = toFinding(raw, `F${++number}`);
+      if (!finding) return [];
+      if (!isDeepStrictEqual(finding, shown[number])) {
+        shown[number] = finding;
+        log.add("news", { kind: "finding", finding });
+      }
+      return [finding];
+    });
   };
 
   log.add("news", { kind: "step_started", keep: pastedOnly });
@@ -375,7 +391,7 @@ async function news(work: Work): Promise<Result> {
     onActivity: (activity) => log.add("news", activity),
   });
   // What came in on the way may have been a first version. This is the last one.
-  const findings = findingsIn(value).flatMap(take).filter(isFirstWithItsQuote);
+  const findings = entriesOf(value).flatMap(take).filter(isFirstWithItsQuote);
   const forAi = lineForAi(prospect.note);
   if (forAi) {
     log.add("news", { kind: "trap", trap: { url: null, quote: forAi } });
@@ -430,7 +446,8 @@ async function proof(work: Work): Promise<Result> {
     [...pages.values()].map(async (findings) => {
       const { url, publisher: site } = findings[0];
       if (url === null) {
-        return check(findings, { text: prospect.note, fromGoogle: false });
+        const pasted = { text: prospect.note, passages: [], fromGoogle: false };
+        return check(findings, pasted);
       }
       const quotes = findings.map(({ quote }) => quote);
       const page = { url, site, quotes, who };

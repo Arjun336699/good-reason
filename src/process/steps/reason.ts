@@ -108,7 +108,7 @@ How to judge
 - "Not confirmed" means that nobody could check those words. Such a finding can't become the reason to write. Judge it all the same, because bad news calls for care.
 - Anything built on someone's bad day is bad news, also when we could help with it. That includes job cuts, lawsuits, breaches, missed results, and trouble with controls or audits.
 - Many findings touch no problem of ours. Saying so is a useful answer.
-- "about" says whose story it is. Use "said_it" only for the person's own words.`;
+- "about" says whose story it is, whoever tells it.`;
 }
 
 /** Everything proven, and what nobody could confirm, because it may be bad news. */
@@ -132,8 +132,8 @@ Person: ${person.name}, ${jobOf(person, today)}
 Findings
 ${findings
   .map((f) => {
-    const proven = proofs.find((p) => p.id === f.id)?.ok;
-    return `${f.id} (${origin(f)}, ${f.date ?? "no date"})
+    const { ok: proven, ownWords } = proofs.find((p) => p.id === f.id) ?? {};
+    return `${f.id} (${ownWords ? "their own words, " : ""}${origin(f)}, ${f.date ?? "no date"})
 Title: ${f.title}
 What happened: ${f.summary}
 ${proven ? "Quote" : "Not confirmed"}: "${f.quote}"`;
@@ -141,16 +141,18 @@ ${proven ? "Quote" : "Not confirmed"}: "${f.quote}"`;
   .join("\n\n")}`;
 }
 
-/**
- * Whose story it is. An email may say "you told Reuters" on the strength of this. So these
- * are the person's own words only if both readings say so, and if nobody in the quote calls
- * the person by name.
- */
-function storyOf({ about, quote }: Finding, label: Label, who: Person): About {
+/** Whose story it is. Whoever is called by name in a quote isn't the one who says it. */
+function storyOf(
+  { about, quote }: Finding,
+  proof: Proof | undefined,
+  label: Label,
+  who: Person,
+): About {
   if (isCalledByName(quote, who)) return "about_them";
-  const readings = [about, label.about];
-  if (readings.every((reading) => reading === "said_it")) return "said_it";
-  return readings.includes("their_company") ? "their_company" : "their_team";
+  if (proof?.ownWords) return "said_it";
+  return [about, label.about].includes("their_company")
+    ? "their_company"
+    : "their_team";
 }
 
 /** How a finding is tied to a problem we solve. Gemini's word for it isn't enough. */
@@ -191,7 +193,7 @@ export function judge(
       const { id, title, quote } = finding;
       const proof = proofs.find((p) => p.id === id);
       const label = answer.findings[id];
-      const about = storyOf(finding, label, who);
+      const about = storyOf(finding, proof, label, who);
       const link = linkOf(finding, label, playbook.problems);
       const offLimits = label.bad_news ?? badNewsIn(`${title}. ${quote}`);
       // Without proof, a finding counts when it's bad news, and for nothing else.
