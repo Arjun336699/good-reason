@@ -60,6 +60,7 @@ On Vercel: import the repository, add a Neon database under Storage, add the key
 - **LinkedIn stays closed.** Reading it by program breaks its rules, so the rep pastes what they see there. Pasted text goes through the same steps, and is marked as pasted.
 - **What someone said beats what happened to their company.** The points for that are a judgement, not a measurement. They sit in one table, `src/process/rules/score.ts`, ready to be tuned when there are replies to learn from.
 - **News older than 12 months is not a reason to write.** Bad news never is.
+- **A reason needs proof, a warning doesn't.** Many news sites don't let AI tools in. So bad news counts for a warning even if only its headline could be read.
 - **A person sends the email**, from their own mail app.
 
 ## What it doesn't do

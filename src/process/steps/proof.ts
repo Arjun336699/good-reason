@@ -11,6 +11,8 @@ export type SourceText = Pick<Page, "text"> & { url: string | null };
 /**
  * Step 4. Is each quote really on the page it came from? No AI. A quote that can't be
  * found word for word is dropped, however good it sounds, and so is a namesake's page.
+ * Many news sites don't let AI tools in, so a dropped finding keeps the headline a search
+ * showed. That is never enough for a reason to write, but it is for a warning.
  */
 export function prove(
   finding: Finding,
@@ -25,9 +27,16 @@ export function prove(
   }
 
   const page = findPage(sources.pages, finding.url);
-  if (!page) return drop(finding, "The page couldn't be opened to check it");
-  if (!quoteIsOnPage(finding.quote, page.text)) {
-    return drop(finding, "The quote isn't on the page");
+  const addresses = [finding.url, page?.askedFor, page?.url]
+    .filter((url) => url !== undefined)
+    .map(pageKey);
+  const hit = sources.hits.find((h) => addresses.includes(pageKey(h.url)));
+
+  if (!page || !quoteIsOnPage(finding.quote, page.text)) {
+    const problem = page
+      ? "The quote isn't on the page"
+      : "The page couldn't be opened to check it";
+    return { ...drop(finding, problem), headline: hit?.title };
   }
 
   const personal =
@@ -47,8 +56,6 @@ export function prove(
     return drop(finding, "Older than a year");
   }
 
-  const addresses = [finding.url, page.askedFor, page.url].map(pageKey);
-  const hit = sources.hits.find((h) => addresses.includes(pageKey(h.url)));
   const dateFrom =
     age === null || age < -1
       ? "none"

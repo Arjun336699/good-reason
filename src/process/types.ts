@@ -80,6 +80,8 @@ export type Proof = {
   ok: boolean;
   /** Why the finding was dropped, in plain words. */
   problem: string | null;
+  /** The quote couldn't be checked, but a search did show the page, with this headline. */
+  headline?: string;
   /** Where the date was confirmed. "none" means nobody could confirm it. */
   dateFrom: "page" | "search" | "rep" | "none";
 };

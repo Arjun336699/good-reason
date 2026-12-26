@@ -63,6 +63,7 @@ import {
   ReasonAnswer,
   reasonPrompt,
   reasonSystem,
+  worthJudging,
 } from "./steps/reason";
 import { checkRecords } from "./steps/records";
 import type {
@@ -435,25 +436,23 @@ function allTraps({ value, pages }: Answer<NewsAnswer>, note: string): Trap[] {
 async function reason(work: Work): Promise<Result> {
   const { state, playbook, log, today } = work;
   const who = known(state.person);
-  const proven = state.findings.filter((f) =>
-    state.proofs.some((p) => p.id === f.id && p.ok),
-  );
+  const findings = worthJudging(state.findings, state.proofs);
   log.add("reason", { kind: "step_started" });
 
   let answer: ReasonAnswer = { findings: [], words_to_avoid: [] };
-  if (proven.length > 0) {
+  if (findings.length > 0) {
     ({ value: answer } = await work.ask({
       system: reasonSystem(playbook),
-      prompt: reasonPrompt(who, proven, today),
+      prompt: reasonPrompt(who, findings, state.proofs, today),
       schema: ReasonAnswer,
       effort: "medium",
     }));
   }
-  const judgements = judge(proven, state.proofs, answer, today);
+  const judgements = judge(findings, state.proofs, answer, today);
   for (const judgement of judgements)
     log.add("reason", { kind: "judged", judgement });
 
-  const caution = findCaution(proven, judgements, answer, today);
+  const caution = findCaution(findings, judgements, answer, today);
   if (caution) log.add("reason", { kind: "caution", caution });
 
   const best = pickReason(judgements);

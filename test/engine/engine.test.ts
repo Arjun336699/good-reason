@@ -288,6 +288,32 @@ describe("edge case: the loudest news is bad news", () => {
     expect(prompt).not.toContain("Background you may lean on");
   });
 
+  it("warns the rep even when only the headline could be read", async () => {
+    const { run, view } = await start(
+      prospect("Priyanka Raman", "Northgate Retail", "COO", "Shut out"),
+    );
+    expect(run.status).toBe("ready");
+    expect(view.caution?.news.map((n) => n.findingId)).toEqual(["F1"]);
+    const cuts = view.findings.find((f) => f.finding.id === "F1");
+    expect(cuts).toMatchObject({
+      state: "ruled_out",
+      proof: {
+        ok: false,
+        headline: "Northgate Retail to cut 1,200 jobs",
+      },
+      judgement: {
+        ruledOut: "Never a reason to write: job cuts. Seen only as a headline",
+      },
+    });
+    const prompts = Object.fromEntries(
+      requests.map(({ step, prompt }) => [step, prompt]),
+    );
+    expect(prompts.reason).toContain(
+      'Headline: "Northgate Retail to cut 1,200 jobs"',
+    );
+    expect(prompts.draft).toContain("headcount");
+  });
+
   it("refuses to use the bad news, even when asked", async () => {
     const { id } = await start(prospect("Priyanka Raman", "Northgate Retail"));
     await expect(

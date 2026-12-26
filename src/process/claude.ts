@@ -200,7 +200,8 @@ function webTools(limits: {
     {
       type: "web_fetch_20260318",
       name: "web_fetch",
-      max_uses: limits.pages,
+      // A page that doesn't open counts too, so there is room for a few of those.
+      max_uses: limits.pages + 2,
       max_content_tokens: TOKENS_PER_PAGE,
       allowed_callers: ["direct"],
       // A page can't send Claude to an address of its choosing: only links from the rep
@@ -223,6 +224,7 @@ const PROBLEMS: Record<string, string> = {
   url_not_accessible: "The site didn't let us in",
   url_not_allowed: "The site doesn't allow this",
   url_not_in_prior_context: "The address didn't come from a search",
+  url_too_long: "The address is too long",
   unsupported_content_type: "Not a page we can read",
   content_too_large: "The page is too big",
 };

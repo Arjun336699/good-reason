@@ -164,7 +164,7 @@ const CASES: {
   {
     id: "bad_news",
     when: "The loudest news is bad news",
-    does: "Job cuts and lawsuits are the first thing a search finds, and the worst thing to open with. It looks for another reason, keeps words that would sting out of the draft, and warns you. If there is only bad news, it says to wait.",
+    does: "Job cuts and lawsuits are the first thing a search finds, and the worst thing to open with. It looks for another reason, keeps words that would sting out of the draft, and warns you. A reason needs proof, but for that warning a headline is enough. If there is only bad news, it says to wait.",
   },
   {
     id: "same_name",

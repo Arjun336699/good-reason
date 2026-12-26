@@ -330,8 +330,13 @@ function LeftOut({
   item: FindingView;
   onUse: Props["onUse"];
 }) {
-  const { finding, judgement, proof, state } = item;
+  const { judgement, proof, state } = item;
   const dropped = state === "dropped";
+  // Nobody could check the quote of this bad news, so it shows the headline instead.
+  const headline = judgement ? proof?.headline : undefined;
+  const finding = headline
+    ? { ...item.finding, quote: headline }
+    : item.finding;
   const why = dropped ? proof?.problem : judgement?.ruledOut;
   const mayUse = onUse && judgement && !judgement.offLimits;
   return (

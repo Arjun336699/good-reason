@@ -44,6 +44,7 @@ const troubles = new Map<string, string[]>([
   ["Curious", ["search_limit"]],
   ["Endless", ["no_end"]],
   ["Redirected", ["none", "redirect"]],
+  ["Shut out", ["none", "shut_out"]],
 ]);
 
 /** The API's own words for a request it turns down. */
@@ -370,6 +371,15 @@ async function handle(
       search.content = {
         type: "web_search_tool_result_error",
         error_code: "max_uses_exceeded",
+      };
+    }
+  }
+  if (trouble === "shut_out") {
+    const page = blocks.find((b) => b.type === "web_fetch_tool_result");
+    if (page) {
+      page.content = {
+        type: "web_fetch_tool_result_error",
+        error_code: "url_not_allowed",
       };
     }
   }
