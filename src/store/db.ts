@@ -10,6 +10,21 @@ export interface Db {
   query<Row>(sql: string, params?: unknown[]): Promise<Row[]>;
 }
 
+/**
+ * Postgres refuses a NUL and half an emoji. Text pasted from a PDF can hold the first, and
+ * text that was cut to length the second. Neither is worth losing a run over.
+ */
+function storable(value: unknown): unknown {
+  return typeof value === "string"
+    ? value.replaceAll("\0", "").toWellFormed()
+    : value;
+}
+
+/** For the jsonb columns. */
+export function toJson(value: unknown): string {
+  return JSON.stringify(value, (_, inner) => storable(inner));
+}
+
 const SCHEMA = `
 -- Two servers may start at the same moment. The second one waits here for the first.
 select pg_advisory_xact_lock(7203);
@@ -110,7 +125,7 @@ async function connectToServer(url: string): Promise<Db> {
   await pool.query(SCHEMA);
   return {
     query: async <Row>(sql: string, params: unknown[] = []) =>
-      (await pool.query(sql, params)).rows as Row[],
+      (await pool.query(sql, params.map(storable))).rows as Row[],
   };
 }
 
@@ -123,6 +138,6 @@ async function openLocal(): Promise<Db> {
   await lite.exec(SCHEMA);
   return {
     query: async <Row>(sql: string, params: unknown[] = []) =>
-      (await lite.query<Row>(sql, params)).rows,
+      (await lite.query<Row>(sql, params.map(storable))).rows,
   };
 }

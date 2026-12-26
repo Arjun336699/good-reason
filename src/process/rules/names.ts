@@ -21,9 +21,10 @@ export function sameCompany(a: string, b: string): boolean {
 }
 
 const TITLES = /^(?:mr|mrs|ms|miss|mx|dr|prof|sir|dame|lord|lady)\s+/;
+const AFTER_A_NAME = /(?:\s+(?:jr|sr|ii|iii|iv|ph ?d|cpa|cfa|mba))+$/;
 
 export function nameKey(name: string): string {
-  return wordsOnly(name).replace(TITLES, "");
+  return wordsOnly(name).replace(TITLES, "").replace(AFTER_A_NAME, "");
 }
 
 /** Same person's name, allowing a missing middle name or initial. */

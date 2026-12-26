@@ -1,7 +1,7 @@
 import "server-only";
 import { DEFAULT_PLAYBOOK, defaultContacts } from "@/playbook/default";
 import type { Contact, Playbook } from "@/playbook/types";
-import { db } from "./db";
+import { db, toJson } from "./db";
 import { newId } from "./ids";
 
 /**
@@ -13,7 +13,7 @@ export async function openWorkspace(id: string): Promise<void> {
   const made = await database.query(
     `insert into workspace (id, playbook) values ($1, $2)
      on conflict (id) do nothing returning id`,
-    [id, JSON.stringify(DEFAULT_PLAYBOOK)],
+    [id, toJson(DEFAULT_PLAYBOOK)],
   );
   if (made.length === 0) return;
   for (const contact of defaultContacts(new Date()))
@@ -34,7 +34,7 @@ export async function savePlaybook(
 ): Promise<void> {
   await (await db()).query("update workspace set playbook = $2 where id = $1", [
     workspaceId,
-    JSON.stringify(playbook),
+    toJson(playbook),
   ]);
 }
 

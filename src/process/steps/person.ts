@@ -94,7 +94,10 @@ export function decidePerson(
   }: Pick<Answer<PersonAnswer>, "value" | "pages" | "hits">,
 ): PersonDecision {
   const people = value.people.slice(0, 4);
-  const candidates = people.map((p) => toPerson(p, pages, hits));
+  // The name on the list is what the rep calls the company, and often what the press does.
+  const candidates = people.map((p) =>
+    toPerson(p, pages, hits, p.at_listed_company ? prospect.company : ""),
+  );
   const { move } = value;
 
   if (move && (prospect.company || move.status === "has_died")) {
@@ -238,18 +241,26 @@ function toPerson(
   p: z.infer<typeof Candidate>,
   pages: Page[],
   hits: Hit[],
+  alsoCalled = "",
 ): Person {
+  const companyAliases = [...p.company_aliases];
+  if (
+    alsoCalled &&
+    ![p.company, ...companyAliases].some((c) => sameCompany(c, alsoCalled))
+  ) {
+    companyAliases.push(alsoCalled);
+  }
   return {
     name: p.name,
     firstName: p.first_name || p.name.split(" ")[0],
     role: p.role,
     company: p.company,
-    companyAliases: p.company_aliases,
+    companyAliases,
     since: p.since,
     source: toSource(p.url, p.quote, pages, hits, {
       name: p.name,
       company: p.company,
-      companyAliases: p.company_aliases,
+      companyAliases,
     }),
   };
 }

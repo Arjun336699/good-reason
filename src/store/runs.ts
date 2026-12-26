@@ -8,7 +8,7 @@ import type {
   RunSummary,
   Step,
 } from "@/process/types";
-import { db } from "./db";
+import { db, toJson } from "./db";
 import { newId } from "./ids";
 
 /** How many prospects of one desk are worked on at the same time. */
@@ -112,7 +112,7 @@ export async function createRun(
   await (await db()).query(
     `insert into run (id, workspace_id, status, prospect, state, created_at)
      values ($1, $2, 'queued', $3, $4, clock_timestamp())`,
-    [id, workspaceId, JSON.stringify(prospect), JSON.stringify(newState())],
+    [id, workspaceId, toJson(prospect), toJson(newState())],
   );
   return id;
 }
@@ -268,8 +268,8 @@ export async function saveRun(
     params.push(value);
     sets.push(`${column} = $${params.length}${cast}`);
   };
-  if (progress.state) set("state", JSON.stringify(progress.state));
-  if (progress.prospect) set("prospect", JSON.stringify(progress.prospect));
+  if (progress.state) set("state", toJson(progress.state));
+  if (progress.prospect) set("prospect", toJson(progress.prospect));
   if (progress.headline !== undefined) set("headline", progress.headline);
   if (progress.opening !== undefined) set("opening", progress.opening);
   if (progress.approvedAsWritten !== undefined) {
@@ -383,6 +383,6 @@ export async function writeEvents(
      select $1, e.seq, e.at, e.step, e.body
        from jsonb_to_recordset($2::jsonb) as e(seq integer, at timestamptz, step text, body jsonb)
      on conflict (run_id, seq) do nothing`,
-    [runId, JSON.stringify(events)],
+    [runId, toJson(events)],
   );
 }

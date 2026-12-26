@@ -545,3 +545,13 @@ it("adds the approved note to our records", async () => {
     note: "Approved here: “nine thousand invoices”.",
   });
 });
+
+it("keeps text that holds characters Postgres refuses", async () => {
+  const id = await createRun(
+    desk,
+    prospect("Dana\0 Whitlock", "Corvane Foods", "CFO", "Cut in half: \ud83d"),
+  );
+  const run = await loadRun(id);
+  expect(run?.prospect.name).toBe("Dana Whitlock");
+  expect(run?.prospect.note).toBe("Cut in half: \ufffd");
+});
