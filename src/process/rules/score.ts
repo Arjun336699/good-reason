@@ -66,16 +66,13 @@ export const OFF_LIMITS_WORDS: Record<OffLimits, string> = {
   job_cuts: "job cuts",
   legal_trouble: "legal trouble",
   money_trouble: "money trouble",
+  security_breach: "a security breach",
   accident: "an accident",
   scandal: "a scandal",
   health: "someone's health",
   family: "someone's family",
   politics: "politics",
 };
-
-export function describeOffLimits(kind: OffLimits): string {
-  return OFF_LIMITS_WORDS[kind];
-}
 
 /** Why a finding can't be the reason to write, or null when it can. */
 export function ruledOut(

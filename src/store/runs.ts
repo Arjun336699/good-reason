@@ -114,6 +114,10 @@ export async function createRun(
      values ($1, $2, 'queued', $3, $4, clock_timestamp())`,
     [id, workspaceId, toJson(prospect), toJson(newState())],
   );
+  const at = new Date().toISOString();
+  await writeEvents(id, [
+    { seq: 1, at, step: "records", body: { kind: "asked", prospect } },
+  ]);
   return id;
 }
 

@@ -72,6 +72,8 @@ export function useRun(id: string, initial: RunForScreen) {
     return () => clearTimeout(timer);
   }, [events, shown, replaying]);
 
+  const happened = useMemo(() => events.slice(0, shown), [events, shown]);
+
   const act = async (action: Action): Promise<boolean> => {
     setBusy(action.do);
     const sent = await send("POST", `/api/runs/${id}`, action);
@@ -83,7 +85,9 @@ export function useRun(id: string, initial: RunForScreen) {
 
   return {
     ...run,
-    view: useMemo(() => buildView(events.slice(0, shown)), [events, shown]),
+    view: useMemo(() => buildView(happened), [happened]),
+    /** The events behind what is on the screen right now. */
+    happened,
     /** False while the screen is still showing what happened a moment ago. */
     caughtUp: shown >= events.length && !replaying,
     offline: failedPolls >= 3,
@@ -92,7 +96,8 @@ export function useRun(id: string, initial: RunForScreen) {
     act,
     replaying,
     replay: () => {
-      setShown(0);
+      // The first event is the rep's own request, so that is where it starts.
+      setShown(1);
       setReplaying(true);
     },
     endReplay: () => {

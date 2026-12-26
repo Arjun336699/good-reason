@@ -17,6 +17,7 @@ import type { RunForScreen } from "@/server/run-for-screen";
 import { day, duration, money } from "../format";
 import { Button } from "../kit";
 import { Evidence, hasEvidence, PageLink } from "./evidence";
+import { History } from "./history";
 import { EmptySheet, footnotes, Letter } from "./letter";
 import {
   canAct,
@@ -115,6 +116,7 @@ export function RunScreen({
           {run.next && run.caughtUp && <UpNext next={run.next} />}
         </section>
       </div>
+      <History run={run} />
     </>
   );
 }

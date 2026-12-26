@@ -41,6 +41,7 @@ export const ReasonAnswer = z.object({
           "job_cuts",
           "legal_trouble",
           "money_trouble",
+          "security_breach",
           "accident",
           "scandal",
           "health",

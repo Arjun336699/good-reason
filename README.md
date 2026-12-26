@@ -85,7 +85,7 @@ test/                     tests, and the stand-in for Claude
 scripts/live-check.ts     the six examples on a live site, with the real Claude
 ```
 
-Every step writes down what it does as events. The live view shows those events while they arrive, and the same events rebuild a finished run later. The browser can be closed at any time, because the run carries on without it.
+Every step writes down what it does as events. The live view shows those events while they arrive, and the same events rebuild a finished run later. They are also the record at the bottom of each run: who did what and when, whether that was Claude, code or the rep. The browser can be closed at any time, because the run carries on without it.
 
 ## Tests
 

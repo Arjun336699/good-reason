@@ -19,7 +19,7 @@ it("keeps the draft away from all recent bad news, not only the latest", () => {
     ],
     [
       label("F1", "job_cuts"),
-      label("F2", "accident"),
+      label("F2", "security_breach"),
       label("F3", "legal_trouble"),
       label("F4", null),
     ],

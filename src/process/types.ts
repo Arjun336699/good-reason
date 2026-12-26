@@ -89,6 +89,7 @@ export type OffLimits =
   | "job_cuts"
   | "legal_trouble"
   | "money_trouble"
+  | "security_breach"
   | "accident"
   | "scandal"
   | "health"
@@ -190,9 +191,13 @@ export type Stop = {
   text: string;
   /** The rep may carry on after a colleague's note, never after an opt-out. */
   canOverride: boolean;
+  /** The rep stopped it, not the process. */
+  byRep?: boolean;
 };
 
 export type EventBody =
+  /** The prospect the way the rep typed it. Later steps may correct the name or the job. */
+  | { kind: "asked"; prospect: Prospect }
   /** `keep` is set when the step adds to what an earlier look found. */
   | { kind: "step_started"; keep?: boolean }
   | {
@@ -217,7 +222,8 @@ export type EventBody =
   | { kind: "picked"; id: string }
   | { kind: "caution"; caution: Caution }
   | { kind: "trap"; trap: Trap }
-  | { kind: "writing"; attempt: number; problems: string[] }
+  /** `byReader` is set when the second Claude turned the first attempt down, and not code. */
+  | { kind: "writing"; attempt: number; problems: string[]; byReader?: boolean }
   | { kind: "draft"; draft: Draft }
   | { kind: "question"; question: Question }
   | { kind: "answer"; text: string }

@@ -43,6 +43,8 @@ for (const [what, name, company, title] of RUNS) {
     await start(page, name, company);
     await expect(heading(page, title).first()).toBeVisible();
     await expect(page.getByText(/^Took /)).toBeVisible();
+    await page.getByText("Who did what, and when").click();
+    await expect(page.getByText(`Asked for ${name}`)).toBeVisible();
     await check(page);
   });
 }

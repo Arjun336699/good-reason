@@ -490,7 +490,12 @@ async function draft(work: Work): Promise<Result> {
   let written = await write(work, brief, prompt, { ...base, rewrite: false });
   const problems = problemsOf(written.checks, written.coldRead);
   if (problems.length > 0) {
-    log.add("draft", { kind: "writing", attempt: 2, problems });
+    log.add("draft", {
+      kind: "writing",
+      attempt: 2,
+      problems,
+      byReader: written.coldRead !== null,
+    });
     const second = await write(
       work,
       brief,

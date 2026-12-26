@@ -24,7 +24,10 @@ export function HowItWorks() {
           which reason wins. You have the last word.
         </p>
       </header>
-      <Part title="From a name to a draft">
+      <Part
+        title="From a name to a draft"
+        about="At the bottom of each run is a record of who did what, and when: Claude, code, or you."
+      >
         <StepsTable />
       </Part>
       <Part

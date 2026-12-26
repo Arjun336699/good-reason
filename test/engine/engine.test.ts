@@ -10,6 +10,7 @@ import {
 } from "vitest";
 import { act } from "@/process/actions";
 import { workOnDesk } from "@/process/engine";
+import { historyOf } from "@/process/history";
 import type { Prospect } from "@/process/types";
 import { buildView } from "@/process/view";
 import { db } from "@/store/db";
@@ -569,6 +570,36 @@ it("adds the approved note to our records", async () => {
     owner: "Sam",
     note: "Approved here: “nine thousand invoices”.",
   });
+});
+
+it("keeps a record of who did what", async () => {
+  const { id } = await start(prospect("Owen Baptiste", "Fernhill Energy"));
+  await decide(id, { do: "ask_for_change", text: "Shorter" });
+  await decide(id, { do: "approve" });
+  const record = historyOf(await eventsAfter(id, 0));
+  expect(record.map(({ who, what }) => `${who}: ${what}`)).toEqual([
+    "You: Asked for Owen Baptiste, Fernhill Energy",
+    "Code: Checked our records. Not on the do-not-write list, and nobody here is in touch",
+    "Claude: Searched for “Owen Baptiste Fernhill Energy”, 1 result",
+    "Claude: Read “Owen Baptiste”",
+    "Claude: Found Owen Baptiste, Head of Finance, Fernhill Energy",
+    "Claude: Searched for “Owen Baptiste month-end close”, 1 result",
+    "Claude: Read “Owen Baptiste”",
+    "Claude: Found “His month-end close takes eleven days”",
+    "Claude: Finished looking. 1 finding from 1 page",
+    "Code: Found the quote for “His month-end close takes eleven days”, word for word",
+    "Code: Ignored a line for AI tools on owenbaptiste.example",
+    "Code: Gave “His month-end close takes eleven days” 10 of 10 points",
+    "Code: Picked “His month-end close takes eleven days” as the reason to write",
+    "Claude: Started on a draft",
+    "Claude: Finished version 1, “eleven days to close”",
+    "Code: Passed every check",
+    "You: Asked for a change: “Shorter”",
+    "Claude: Started on a draft",
+    "Claude: Finished version 2, “eleven days to close”",
+    "Code: Passed every check",
+    "You: Approved it",
+  ]);
 });
 
 it("keeps text that holds characters Postgres refuses", async () => {
