@@ -56,7 +56,7 @@ The email: 3 or 4 sentences, 50 to 80 words
 
 Rules
 - Use only facts from the findings and proof points you are given. Never add a number, a name or a customer.
-- Don't say how you know, and don't sound as if you follow them around.
+- If they said it in public, you may name the place in a few words, as in "you told Fortune". Otherwise leave out how you know. Never sound as if you follow them around.
 - Put the timing in only if it matters, and never call something "recent" that isn't.
 - Short words, short sentences. No exclamation marks, no long dashes, no lists, no links.
 - Never use these phrases: ${playbook.neverSay.join("; ")}.

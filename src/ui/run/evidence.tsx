@@ -281,7 +281,14 @@ function Verdict({
           </span>
         )}
       </div>
-      <p className="mt-2 text-small text-ink-2">{words.join(" · ")}</p>
+      <p className="mt-2 flex flex-wrap gap-x-1 text-small text-ink-2">
+        {words.map((word, i) => (
+          <span key={word}>
+            {word}
+            {i < words.length - 1 && " ·"}
+          </span>
+        ))}
+      </p>
       {judgement.why && <p className="mt-1.5">{judgement.why}</p>}
     </div>
   );

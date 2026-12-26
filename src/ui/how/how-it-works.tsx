@@ -213,5 +213,5 @@ const WONT = [
   "Guess an email address. It only shows one that is in our records.",
   "Claim anything about us that the playbook can't back up.",
   "Use what happened more than 12 months ago.",
-  "Tell the prospect how it knows. No “I saw your post”, and nothing about their private life.",
+  "Open with “I saw your post”, or bring up anything from their private life.",
 ];

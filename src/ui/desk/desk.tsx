@@ -65,6 +65,7 @@ export function Desk({
         key={JSON.stringify(asked)}
         asked={asked}
         canStart={canStart}
+        isNew={runs.every((run) => run.recordedOn !== null)}
         onStarted={refresh}
       />
       {runs.length === 0 && (

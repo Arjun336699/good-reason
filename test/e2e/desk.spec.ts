@@ -31,6 +31,25 @@ test("a pasted list is worked through, with doubles and gaps left out", async ({
   await expect(page.getByText("No good reason to write to Elise")).toBeHidden();
 });
 
+test("an example fills in the form, and makes room once there is work", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await button(page, /^A name that many share/).click();
+  await expect(page.getByLabel("Name")).toHaveValue("David Johnson");
+  await expect(page.getByLabel(/^Role/)).toHaveValue("CFO");
+  await expect(button(page, "Find a good reason")).toBeFocused();
+
+  await start(page, "Tomas Reyes", "Halden Freight");
+  await expect(
+    heading(page, "Tomas Reyes asked us not to write"),
+  ).toBeVisible();
+  await page.goto("/");
+  await expect(button(page, /^A name that many share/)).toBeHidden();
+  await page.getByText("Or try one of these").click();
+  await expect(button(page, /^A name that many share/)).toBeVisible();
+});
+
 test("a rep works through the drafts, strongest reason first", async ({
   page,
 }) => {

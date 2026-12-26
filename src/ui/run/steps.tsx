@@ -157,19 +157,19 @@ export function StepsInShort({
             />
           ))}
         </span>
-        <span className="mt-3 flex items-baseline gap-2">
+        <span className="mt-3 flex items-baseline justify-between gap-2">
           <span className="font-semibold">{STEP_NAMES[reached.id]}</span>
-          <span className="min-w-0 flex-1 truncate text-ink-2">
-            {reached.state === "running"
-              ? STEP_AT_WORK[reached.id]
-              : reached.result}
-          </span>
           <span className="shrink-0 text-small text-you group-open:hidden">
             Step {number} of {steps.length}
           </span>
           <span className="hidden shrink-0 text-small text-you group-open:inline">
             Close
           </span>
+        </span>
+        <span className="block text-ink-2">
+          {reached.state === "running"
+            ? STEP_AT_WORK[reached.id]
+            : reached.result}
         </span>
       </summary>
       <div className="px-4 pt-5">

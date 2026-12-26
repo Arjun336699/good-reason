@@ -4,6 +4,7 @@ import { Paperclip } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { EXAMPLES } from "@/playbook/examples";
 import { MOST_AT_ONCE } from "@/process/limits";
 import { readList } from "@/process/prospect-list";
@@ -18,13 +19,16 @@ type Props = {
   asked: Prospect;
   /** False as long as no Claude key is set. */
   canStart: boolean;
+  /** Nothing was started from this desk yet, so the examples stand open. */
+  isNew: boolean;
   /** Called when a list was started, so that the desk can show it at once. */
   onStarted: () => void;
 };
 
 /** The way in: one prospect, or a list from a spreadsheet. */
-export function Start({ asked, canStart, onStarted }: Props) {
+export function Start({ asked, canStart, isNew, onStarted }: Props) {
   const router = useRouter();
+  const form = useRef<HTMLDivElement>(null);
   const [many, setMany] = useState(false);
   const [one, setOne] = useState(asked);
   const [list, setList] = useState("");
@@ -49,6 +53,19 @@ export function Start({ asked, canStart, onStarted }: Props) {
     }
   };
 
+  const pick = (prospect: Prospect) => {
+    flushSync(() => {
+      setMany(false);
+      setOne(prospect);
+      setProblem(null);
+    });
+    // On a phone the form may be out of sight by now.
+    form.current?.scrollIntoView({ block: "nearest" });
+    form.current
+      ?.querySelector<HTMLButtonElement>("[type=submit]")
+      ?.focus({ preventScroll: true });
+  };
+
   return (
     <section>
       <h1 className="text-display font-bold">Who do you want to write to?</h1>
@@ -62,7 +79,10 @@ export function Start({ asked, canStart, onStarted }: Props) {
           How it works
         </Link>
       </p>
-      <div className="mt-6 rounded-sheet bg-sheet p-5 shadow-lifted sm:p-6">
+      <div
+        ref={form}
+        className="mt-6 scroll-my-4 rounded-sheet bg-sheet p-5 shadow-lifted sm:p-6"
+      >
         {many ? (
           <Many
             text={list}
@@ -91,12 +111,21 @@ export function Start({ asked, canStart, onStarted }: Props) {
           </p>
         )}
       </div>
-      <Examples
-        onPick={(prospect) => {
-          setMany(false);
-          setOne(prospect);
-        }}
-      />
+      {isNew ? (
+        <section aria-labelledby="examples" className="mt-6">
+          <h2 id="examples" className="font-semibold">
+            Or try one of these
+          </h2>
+          <Examples onPick={pick} />
+        </section>
+      ) : (
+        <details className="mt-5 text-small">
+          <summary className="w-fit text-ink-2 hover:text-ink">
+            Or try one of these
+          </summary>
+          <Examples onPick={pick} />
+        </details>
+      )}
     </section>
   );
 }
@@ -104,31 +133,26 @@ export function Start({ asked, canStart, onStarted }: Props) {
 /** One prospect for each way a run can go. A click fills in the form, no more. */
 function Examples({ onPick }: { onPick: (prospect: Prospect) => void }) {
   return (
-    <section aria-labelledby="examples" className="mt-6">
-      <h2 id="examples" className="font-semibold">
-        Or try one of these
-      </h2>
-      <ul className="mt-2 grid grid-cols-1 gap-x-10 md:grid-cols-2 wide:grid-cols-3">
-        {EXAMPLES.map(({ id, situation, prospect }) => (
-          <li key={id} className="border-t border-line/40">
-            <button
-              type="button"
-              className="group w-full py-2 text-left"
-              onClick={() => onPick(prospect)}
-            >
-              <span className="block text-you group-hover:underline">
-                {situation}
-              </span>
-              <span className="block text-small text-ink-2">
-                {[prospect.name, prospect.role, prospect.company]
-                  .filter(Boolean)
-                  .join(", ")}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <ul className="mt-2 grid grid-cols-1 gap-x-10 text-body md:grid-cols-2 wide:grid-cols-3">
+      {EXAMPLES.map(({ id, situation, prospect }) => (
+        <li key={id} className="border-t border-line/40">
+          <button
+            type="button"
+            className="group w-full py-2 text-left"
+            onClick={() => onPick(prospect)}
+          >
+            <span className="block text-you group-hover:underline">
+              {situation}
+            </span>
+            <span className="block text-small text-ink-2">
+              {[prospect.name, prospect.role, prospect.company]
+                .filter(Boolean)
+                .join(", ")}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
