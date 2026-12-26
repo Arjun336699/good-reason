@@ -125,9 +125,9 @@ let ids = 0;
 const pageAt = (url: string): FakePage | undefined =>
   closed.has(url) ? undefined : PAGES.find((page) => page.url === url);
 
-/** Google hands out ready-made HTML with links to more searches. */
+/** Google hands out ready-made HTML: one line of links to more searches. */
 const suggestions = (queries: string[]) =>
-  `<style>a{display:inline-block;margin:4px;padding:6px 14px;border:1px solid #747775;border-radius:16px;color:#1f1f1f;font:14px sans-serif;text-decoration:none}</style>${queries
+  `<style>body{white-space:nowrap}a{display:inline-block;margin:4px;padding:6px 14px;border:1px solid #747775;border-radius:16px;color:#1f1f1f;font:14px sans-serif;text-decoration:none}</style>${queries
     .map(
       (query) =>
         `<a href="https://www.google.com/search?q=${encodeURIComponent(query)}">${query}</a>`,
