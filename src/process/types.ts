@@ -81,7 +81,7 @@ export type Proof = {
   ok: boolean;
   /** Why the finding was dropped, in plain words. */
   problem: string | null;
-  /** The site keeps AI tools out, so Google's copy of the page had to do. */
+  /** The page didn't open, so what Google shows of it had to do. */
   fromGoogle?: true;
   /** Nobody could confirm the words. Bad news still calls for care then, without any proof. */
   unconfirmed?: true;

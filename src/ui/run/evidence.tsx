@@ -207,8 +207,8 @@ function Clipping({
       <Origin finding={finding} />
       {proof?.fromGoogle && (
         <p className="text-small text-ink-3">
-          The site keeps AI tools out, so this was checked against what Google
-          shows of the page.
+          The page didn't open for Gemini, so this was checked against what
+          Google shows of it.
         </p>
       )}
       {judgement && (

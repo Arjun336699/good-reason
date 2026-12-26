@@ -63,6 +63,7 @@ describe("bad news", () => {
     ["Allstate cuts more than 400 technology jobs", "job_cuts"],
     ["The bank will eliminate about 2,000 roles", "job_cuts"],
     ["Another round of layoffs is planned", "job_cuts"],
+    ["The plant's closure means 300 redundancies", "job_cuts"],
     ["A cyberattack took its systems down", "security_breach"],
     ["Data breaches hit three insurers", "security_breach"],
     ["Retirees filed a class action over the plan", "legal_trouble"],
@@ -76,6 +77,7 @@ describe("bad news", () => {
     "It will add 400 jobs in Ohio",
     "She cut the monthly close from nine days to four",
     "The new role covers finance and tax",
+    "One ledger took the redundancies out of the monthly close",
     "It opened a security center in Austin",
   ])("isn't seen where there is none: %s", (text) => {
     expect(badNewsIn(text)).toBeNull();

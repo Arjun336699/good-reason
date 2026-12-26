@@ -37,7 +37,7 @@ export function prove(
       ...drop(
         finding,
         fromGoogle
-          ? "The page keeps AI tools out, and Google doesn't show these words"
+          ? "The page didn't open, and Google doesn't show these words"
           : "These words aren't on the page",
       ),
       unconfirmed: true,

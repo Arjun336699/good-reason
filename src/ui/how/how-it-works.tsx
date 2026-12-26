@@ -225,7 +225,7 @@ const ASSUMES = [
   "You start with a name, and a company or a job. That is what a prospect list has.",
   "Our records stand in for a CRM. Here they are a short, made-up list, and they answer the same questions: may we write to this person, and does somebody already?",
   "People care most about what they said themselves, and least about news of their company. The points for that are a judgement, ready to be tuned once there are replies to learn from.",
-  "Google opens the pages and never hands over their text. So proof means that two readings agree word for word, and the second one didn't know the quote. The link next to a quote opens the page with the words marked, for a look of your own.",
+  "Google never hands over the text of a page. So proof means that two readings agree word for word, and the second one didn't know the quote. The link next to a quote opens the page with the words marked, for a look of your own.",
   "The first email is the hard part, so there are no follow-ups.",
   "You read every draft before it goes anywhere, and you'd rather answer a question than find a wrong guess in it.",
 ];
