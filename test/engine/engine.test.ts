@@ -547,6 +547,24 @@ describe("the daily budget", () => {
 });
 
 describe("a list of prospects", () => {
+  it("goes on where another server had to stop", async () => {
+    const id = await createRun(
+      desk,
+      prospect("Dana Whitlock", "Corvane Foods"),
+    );
+    const outOfTime = 0;
+    const stages = [];
+    while (await workOnDesk(desk, outOfTime)) {
+      const run = await loadRun(id);
+      stages.push(run?.state.next ?? run?.status);
+    }
+    expect(stages).toEqual(["person", "news", "reason", "draft", "ready"]);
+    // Nothing that was done is done again.
+    for (const step of ["person", "news", "reason"]) {
+      expect(requests.filter((r) => r.step === step)).toHaveLength(1);
+    }
+  });
+
   it("works through all of them, two at a time", async () => {
     const ids = [];
     for (const name of [

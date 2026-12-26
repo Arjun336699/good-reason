@@ -246,6 +246,8 @@ export type Progress = {
   addCost?: number;
   addWorkedMs?: number;
   resetAttempts?: boolean;
+  /** Lets go of a run that isn't finished, so that the next free worker takes it. */
+  handOver?: boolean;
 };
 
 const OVER: RunStatus[] = [
@@ -287,7 +289,8 @@ export async function saveRun(
     params.push(Math.round(progress.addWorkedMs));
     sets.push(`worked_ms = worked_ms + $${params.length}`);
   }
-  if (progress.resetAttempts) sets.push("attempt = 0");
+  if (progress.resetAttempts || progress.handOver) sets.push("attempt = 0");
+  if (progress.handOver) sets.push("lease_until = null");
   if (progress.status) {
     set("status", progress.status);
     if (progress.status !== "working") sets.push("lease_until = null");

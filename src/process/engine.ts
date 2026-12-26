@@ -78,8 +78,11 @@ import type {
  * as an event, which is what the live view shows.
  */
 
-/** No new run starts after this long, so that the current one can still finish. */
-const START_BEFORE_MS = 170_000;
+/**
+ * A server on Vercel is cut off after five minutes. Halfway through, this one hands over,
+ * so that a stage it has started can always finish.
+ */
+const HAND_OVER_AFTER_MS = 150_000;
 const RETRY_AFTER_MS = [1_500, 5_000];
 
 type Work = {
@@ -112,14 +115,16 @@ const STAGES: Record<Stage, (work: Work) => Promise<Result>> = {
  * Works through one desk's waiting runs. The answer says whether time ran out first, so
  * that some may still be waiting.
  */
-export async function workOnDesk(workspaceId: string): Promise<boolean> {
-  const started = Date.now();
+export async function workOnDesk(
+  workspaceId: string,
+  handOverAt = Date.now() + HAND_OVER_AFTER_MS,
+): Promise<boolean> {
   const worker = async () => {
-    while (Date.now() - started < START_BEFORE_MS) {
+    do {
       const run = await claimNext(workspaceId);
       if (!run) return false;
-      await workOnRun(run);
-    }
+      await workOnRun(run, handOverAt);
+    } while (Date.now() < handOverAt);
     return true;
   };
   // Two lanes at most. claimNext makes sure that they never take the same run.
@@ -127,7 +132,7 @@ export async function workOnDesk(workspaceId: string): Promise<boolean> {
   return ranOutOfTime.includes(true);
 }
 
-async function workOnRun(run: Run): Promise<void> {
+async function workOnRun(run: Run, handOverAt: number): Promise<void> {
   const log = await EventLog.open(run.id);
   const cancel = new AbortController();
   const heartbeat = setInterval(() => {
@@ -176,8 +181,14 @@ async function workOnRun(run: Run): Promise<void> {
       state = { ...state, ...result.state, next: result.next };
       prospect = result.prospect ?? prospect;
       await log.flush();
-      const saved = await save({ state, prospect, ...result.settle });
-      if (!saved) return;
+      const handOver = state.next !== null && Date.now() >= handOverAt;
+      const saved = await save({
+        state,
+        prospect,
+        ...result.settle,
+        handOver,
+      });
+      if (!saved || handOver) return;
     }
   } catch (error) {
     if (cancel.signal.aborted) return;
