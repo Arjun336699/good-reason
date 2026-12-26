@@ -547,7 +547,9 @@ async function draft(work: Work): Promise<Result> {
   if (!chosen || !judgement)
     throw new Error("The draft has no reason to rest on");
 
-  const decent = state.judgements.filter((j) => !j.offLimits).map((j) => j.id);
+  const decent = state.judgements
+    .filter((j) => !j.offLimits && !j.longAgo)
+    .map((j) => j.id);
   const previous = state.drafts.at(-1) ?? null;
   const brief: DraftBrief = {
     person: who,

@@ -20,7 +20,7 @@ export const DEFAULT_PLAYBOOK: Playbook = {
       id: "close",
       name: "A slow, manual month-end close",
       signs:
-        "Talks about closing the books, reconciliations, reclassifications, spreadsheets or audit work. Many legal entities, often after acquisitions.",
+        "Talks about closing the books, journal entries, reconciliations, reclassifications, inventory calculations, spreadsheets or audit work. Many legal entities, often after acquisitions.",
     },
     {
       id: "purchasing",

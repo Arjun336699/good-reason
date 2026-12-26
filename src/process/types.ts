@@ -119,6 +119,8 @@ export type Judgement = {
   link: Link;
   why: string;
   offLimits: OffLimits | null;
+  /** The words are new, but they tell how things were years ago. */
+  longAgo?: true;
   points: Points;
   /** Null when the finding may be used as the reason to write. */
   ruledOut: string | null;

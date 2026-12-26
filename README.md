@@ -35,12 +35,14 @@ Gemini 3.1 Flash-Lite makes mistakes that bigger models don't, so no question le
 - The searches are written out for it, word for word. It only completes two of them.
 - When it finds nobody by that name, it has to look a second time.
 - Interviews, changes and bad news each have a list of their own to fill, so that none of them gets forgotten.
-- While it searches, it only sees extracts of the pages. So each interview gets a question of its own: open the page, read all of it, copy three facts, and say which of them are stories from years ago. Those are left out.
+- While it searches, it only sees extracts of the pages. So each interview gets a question of its own: open the page, read all of it, and copy three facts.
+- A new interview can hold an old story, such as how things were on someone's first day. So Gemini also has to say which facts are from years ago. Those never become the reason.
+- When a page doesn't open, it tries other addresses, down to ones it makes up. So the question ends as soon as it leaves the page it was asked about.
 - It has to judge every finding by its number, and it can name only sources that exist.
 - When it says that a finding is about a problem we solve, it has to point to the words. Code looks for them in the quote, and checks that they have something to do with the problem.
 - Code looks for job cuts, breaches and lawsuits as well, because the model misses some.
 - The email follows a recipe of four sentences, with one example. It never says where the person said something, because a page may only repeat another one. The second reader gets its claims with numbers, so it can't object to one that isn't there.
-- About one request in ten goes silent. After 8 seconds the app sends the question again next to the first one, and takes whichever answer comes first.
+- About one request in five goes silent. After 5 seconds the app sends the question again next to the first one, and takes whichever answer comes first.
 
 ## Start it
 
@@ -67,7 +69,7 @@ GOOGLE_GEMINI_BASE_URL=http://localhost:4010 GEMINI_API_KEY=test npm run dev
 | --- | --- | --- |
 | `GEMINI_API_KEY` | For new runs | Without it, everything else still works. |
 | `DATABASE_URL` | On Vercel | A Postgres database, such as Neon. The tables create themselves. |
-| `DAILY_BUDGET_USD` | No | The most all visitors together can spend on Gemini in a day. The default is 10. Every search counts at full price, although Google gives away the first 5,000 of a month. |
+| `DAILY_BUDGET_USD` | No | The most all visitors together can spend on Gemini in a day. The default is 10, which is enough for about 50 runs. Every search counts at full price, although Google gives away the first 5,000 of a month. |
 | `GEMINI_MODEL` | No | The default is `gemini-3.1-flash-lite`, the cheapest one that can search, open pages and answer in a fixed format. |
 | `LOCAL_DATABASE_DIR` | No | Where the local database keeps its files. The default is `.data/postgres`. |
 

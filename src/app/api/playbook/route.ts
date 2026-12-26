@@ -53,6 +53,6 @@ export async function PUT(request: Request) {
 
 /** Back to the playbook the app came with. */
 export async function DELETE() {
-  await savePlaybook(await deskId(), DEFAULT_PLAYBOOK);
+  await savePlaybook(await deskId(), null);
   return Response.json({ playbook: DEFAULT_PLAYBOOK });
 }

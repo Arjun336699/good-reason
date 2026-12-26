@@ -183,17 +183,28 @@ describe("the second reading of a page", () => {
 });
 
 describe("an interview that doesn't open", () => {
-  it("goes by what Google shows of it", async () => {
+  it("goes by what Google shows of it, without the stories from years ago", async () => {
     goWrong("read", "not_accepted");
     const { id } = await start(prospect("Marcus Oyelaran", "Brightline Rail"));
-    const { view } = await decide(id, {
+    const { run, view } = await decide(id, {
       do: "answer",
       option: "person-0",
       text: "",
     });
-    expect(view.findings.map(({ finding }) => finding.title)).toEqual([
-      "Bringing 40 billing teams together",
+    expect(run.status).toBe("ready");
+    expect(
+      view.findings.map(({ finding, judgement }) => [
+        finding.title,
+        judgement?.ruledOut,
+      ]),
+    ).toEqual([
+      ["Bringing 40 billing teams together", null],
+      ["Cut the close from nine days to four", "A story from years ago"],
     ]);
+    // Whoever writes the email doesn't even get to see it.
+    const { prompt = "" } = requests.find((r) => r.step === "draft") ?? {};
+    expect(prompt).toContain("40 clinics");
+    expect(prompt).not.toContain("nine days");
   });
 });
 

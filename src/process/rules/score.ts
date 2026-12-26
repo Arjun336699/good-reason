@@ -94,11 +94,18 @@ export function ruledOut(
     link,
     offLimits,
     saysWho,
-  }: { link: Link; offLimits: OffLimits | null; saysWho: boolean },
+    longAgo,
+  }: {
+    link: Link;
+    offLimits: OffLimits | null;
+    saysWho: boolean;
+    longAgo: boolean;
+  },
 ): string | null {
   if (offLimits)
     return `Never a reason to write: ${OFF_LIMITS_WORDS[offLimits]}`;
   if (!saysWho) return "The quote doesn't say who it is about";
+  if (longAgo) return "A story from years ago";
   if (link === "none") return "Nothing to do with what we sell";
   if (points.total < ENOUGH_POINTS) {
     return `Too weak: ${points.total} of ${MOST_POINTS} points, and ${ENOUGH_POINTS} is the least`;

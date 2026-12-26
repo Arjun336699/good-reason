@@ -7,6 +7,7 @@ import { EnvHttpProxyAgent } from "undici";
 import { z } from "zod";
 import { type Cost, costOf, costOfSearches, NOTHING, plus } from "./cost";
 import { completeItems } from "./partial-json";
+import { pageKey } from "./rules/text";
 import type { EventBody } from "./types";
 
 /**
@@ -31,8 +32,11 @@ type Question<Schema extends z.ZodType> = {
   prompt: string;
   schema: Schema;
   effort: "low" | "medium" | "high";
-  /** What it may use besides its own head. Leave out for a question it can answer alone. */
-  web?: keyof typeof TOOLS;
+  /**
+   * What it may use besides its own head: Google's search, or one page and no other. Leave
+   * out for a question it can answer alone.
+   */
+  web?: "search" | { page: string };
   /**
    * Called with each finished item of the answer's lists while the rest is still coming in.
    * A second version of the answer starts again at index 0.
@@ -81,7 +85,7 @@ export const hasKey = () => Boolean(process.env.GEMINI_API_KEY);
 const TOOLS = {
   /** Search with Google. Only extracts of the pages come back. */
   search: [{ type: "google_search" }],
-  /** Open the page that the question names. */
+  /** Opens pages by their address, and that can be any address. */
   page: [{ type: "url_context" }],
 } satisfies Record<string, Interactions.Tool[]>;
 
@@ -93,12 +97,12 @@ const MAX_TOKENS = 32_000;
  */
 const TIMEOUT_MS = 140_000;
 /**
- * About one call in ten goes silent, and the same question gets an answer in seconds when it
- * is asked again. Nearly every answer is complete within 8 seconds. So after a silence this
- * long the question goes out once more, next to what is still open, and the first answer
- * counts. The last silence is the one that ends it.
+ * About one call in five goes silent, and the same question gets an answer in seconds when
+ * it is asked again. Hardly any of the others makes anybody wait 5 seconds for its next
+ * sign of life. So after a silence this long the question goes out once more, next to what
+ * is still open, and the first answer counts. The last silence is the one that ends it.
  */
-const SILENCE_MS = [8_000, 6_000, 10_000, 30_000];
+const SILENCE_MS = [5_000, 6_000, 10_000, 30_000];
 /** After half an answer, a dropped connection or a busy moment. */
 const RETRY_AFTER_MS = [1_500, 5_000];
 
@@ -241,7 +245,7 @@ async function askOnce<Schema extends z.ZodType>(
         model: model(),
         system_instruction: system,
         input: prompt,
-        tools: web && TOOLS[web],
+        tools: web && TOOLS[web === "search" ? web : "page"],
         response_format: {
           type: "text",
           mime_type: "application/json",
@@ -283,6 +287,9 @@ async function askOnce<Schema extends z.ZodType>(
           // Nobody says what a call cost that breaks off. Its searches are most of it.
           if (cost === NOTHING) {
             onCost(costOfSearches([...queries.values()].flat().length));
+          }
+          if (steps.get(event.index)?.type === "url_context_result") {
+            holdTo(web, opened);
           }
           break;
         case "interaction.completed": {
@@ -354,6 +361,18 @@ function report(
       if (!problem) opened.push(url);
       tell?.({ kind: "page", url, problem });
     }
+  }
+}
+
+/**
+ * When a page doesn't open, a small model tries other addresses, down to ones it makes up.
+ * What it finds there isn't what it was asked about, so the question ends here.
+ */
+function holdTo(web: Question<z.ZodType>["web"], opened: string[]) {
+  if (typeof web !== "object") return;
+  const isAsked = (url: string) => pageKey(url) === pageKey(web.page);
+  if (opened.length === 0 || !opened.every(isAsked)) {
+    throw new GeminiProblem("The page didn't open.", "another_question");
   }
 }
 
