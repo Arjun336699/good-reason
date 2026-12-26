@@ -12,6 +12,10 @@ export const dailyBudgetUsd = () => Number(process.env.DAILY_BUDGET_USD) || 10;
  */
 const HOLD_USD = 0.5;
 
+/** Runs that are still at work may give some of what they hold back. */
+export const NO_ROOM =
+  "There's no room for another run in today's budget for research. Try again in a few minutes, or tomorrow.";
+
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** Holds back the price of one run. Null when today's budget has no room for it. */

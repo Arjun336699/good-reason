@@ -12,7 +12,7 @@ Built for the Zamp case study, problem statement 3 (personalised outreach).
 | --- | --- | --- |
 | 1. Our records | Did they ask us not to write? Are they a customer, a colleague's account, or someone at our own company? Then it stops before it looks anything up. | Code |
 | 2. The person | Who is this, and do they still work there? If they moved on, or if several people fit, it asks. | Gemini |
-| 3. What's new | News, interviews, job ads and company pages of the last 12 months, with the exact words that matter. | Gemini |
+| 3. What's new | News, interviews, job ads and company pages of the last 12 months, with the exact words that matter. It opens each interview and reads all of it. | Gemini |
 | 4. Proof | A second Gemini opens each page and copies from it, without knowing the quote. Code compares the two, word for word. If they differ, the finding is out. | Gemini and code |
 | 5. The reason | Gemini says what each finding is about. Code holds that against the quote, turns it into points and picks the best one. Under 5 of 10, nothing gets written. | Gemini and code |
 | 6. The draft | Gemini writes 50 to 80 words, and says about them only what is in a quote. Code checks every name, number and phrase. A second Gemini reads it as the person who would get it. One rewrite if something is wrong. | Gemini and code |
@@ -24,7 +24,7 @@ The idea behind the split: Gemini is good at reading and writing, so it does tha
 
 Google shows Gemini extracts of the pages it finds, and never hands them over to us. So code can't look a quote up by itself, and a quote that Gemini made up would look like any other. That is why a second, fresh Gemini opens the page. It gets the address and the first few words of each quote, never the rest, and copies what follows. If nobody wrote those words, there is nothing to copy. Code only accepts a quote when both readings agree.
 
-The second Gemini also names whoever says those words on the page. Only if that is this person may the email say "you said".
+The second Gemini also names whoever says those words on the page. Only if that is this person, and there is an "I" or a "we" in the quote, may the email say "you said". Without one, it may be a reporter's sentence about them.
 
 Many news sites shut AI tools out. For those, the second Gemini searches for the page and copies from what Google shows of it. The run page says so under each quote that was checked that way.
 
@@ -35,7 +35,7 @@ Gemini 3.1 Flash-Lite makes mistakes that bigger models don't, so no question le
 - The searches are written out for it, word for word. It only completes two of them.
 - When it finds nobody by that name, it has to look a second time.
 - Interviews, changes and bad news each have a list of their own to fill, so that none of them gets forgotten.
-- It has to copy two or three sentences from each interview. Asked for one, it often takes the wrong one.
+- While it searches, it only sees extracts of the pages. So each interview gets a question of its own: open the page, read all of it, copy three facts, and say which of them are stories from years ago. Those are left out.
 - It has to judge every finding by its number, and it can name only sources that exist.
 - When it says that a finding is about a problem we solve, it has to point to the words. Code looks for them in the quote, and checks that they have something to do with the problem.
 - Code looks for job cuts, breaches and lawsuits as well, because the model misses some.

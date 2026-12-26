@@ -17,7 +17,8 @@ import type { Copied } from "./copy";
  * It is never a reason to write.
  *
  * An email may say "you said" on the strength of this. So the second reading also names
- * whoever says the words on the page, and that has to be this person.
+ * whoever says the words on the page, and that has to be this person. It names them for a
+ * reporter's sentence too, so their own words need an "I" or a "we" as well.
  */
 export function prove(
   finding: Finding,
@@ -80,7 +81,7 @@ export function prove(
     dated && dateIsOnPage(finding.date, `${finding.url} ${text}`)
       ? "page"
       : "none";
-  const ownWords =
+  const theySayIt =
     saidIt &&
     passages.some(
       ({ text, said_by }) =>
@@ -93,9 +94,15 @@ export function prove(
     problem: null,
     dateFrom,
     ...(fromGoogle && { fromGoogle }),
-    ...(ownWords && { ownWords }),
+    ...(theySayIt &&
+      (IN_FIRST_PERSON.test(finding.quote)
+        ? { ownWords: true }
+        : { aboutThem: true })),
   };
 }
+
+/** Not "US", which is a country. */
+const IN_FIRST_PERSON = /\b(?:I|[Ww]e|[Mm]y|[Oo]ur|us|me)\b/;
 
 function drop(finding: Finding, problem: string): Proof {
   return { id: finding.id, ok: false, problem, dateFrom: "none" };

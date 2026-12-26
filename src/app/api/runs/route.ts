@@ -5,7 +5,7 @@ import { readBody, refuse } from "@/server/answers";
 import { deskId } from "@/server/desk";
 import { workInBackground } from "@/server/work";
 import { createRun, runsToday } from "@/store/runs";
-import { budgetIsSpent } from "@/store/spend";
+import { budgetIsSpent, NO_ROOM } from "@/store/spend";
 
 export const maxDuration = 300;
 
@@ -39,10 +39,7 @@ export async function POST(request: Request) {
     return refuse(503, "New runs need a Gemini key, and none is set yet.");
   }
   if (await budgetIsSpent()) {
-    return refuse(
-      429,
-      "Today's budget for research is used up. It starts again tomorrow.",
-    );
+    return refuse(429, NO_ROOM);
   }
   if ((await runsToday(desk)) + prospects.length > RUNS_A_DAY) {
     return refuse(
