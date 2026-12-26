@@ -31,6 +31,35 @@ test("a pasted list is worked through, with doubles and gaps left out", async ({
   await expect(page.getByText("No good reason to write to Elise")).toBeHidden();
 });
 
+test("cells copied from a spreadsheet land in the right place", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const paste = (cells: string) =>
+    page.getByLabel("Name").evaluate((field, text) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text", text);
+      field.dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData, bubbles: true }),
+      );
+    }, cells);
+
+  // The first paste may come before the page has woken up.
+  await expect(async () => {
+    await paste("Dana Whitlock\tCorvane Foods\tCFO\n");
+    await expect(page.getByLabel("Name")).toHaveValue("Dana Whitlock", {
+      timeout: 500,
+    });
+  }).toPass();
+  await expect(page.getByLabel("Company")).toHaveValue("Corvane Foods");
+  await expect(page.getByLabel("Role")).toHaveValue("CFO");
+
+  await paste("Dana Whitlock\tCorvane Foods\nOwen Baptiste\tFernhill Energy");
+  await expect(
+    page.getByRole("button", { name: "Look into 2 prospects" }),
+  ).toBeVisible();
+});
+
 test("an example fills in the form, and makes room once there is work", async ({
   page,
 }) => {

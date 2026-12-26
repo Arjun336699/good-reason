@@ -66,6 +66,14 @@ export function Start({ asked, canStart, isNew, onStarted }: Props) {
       ?.focus({ preventScroll: true });
   };
 
+  /** Cells from a spreadsheet: one row fills in the form, and more rows make a list. */
+  const pasteCells = (text: string) => {
+    const { prospects } = readList(text);
+    if (prospects.length === 1) return setOne(prospects[0]);
+    setList(text);
+    setMany(true);
+  };
+
   return (
     <section>
       <h1 className="text-display font-bold">Who do you want to write to?</h1>
@@ -96,6 +104,7 @@ export function Start({ asked, canStart, isNew, onStarted }: Props) {
           <One
             value={one}
             onChange={setOne}
+            onPasteCells={pasteCells}
             busy={busy}
             canStart={canStart}
             onStart={() => start([one])}
@@ -159,6 +168,7 @@ function Examples({ onPick }: { onPick: (prospect: Prospect) => void }) {
 function One({
   value,
   onChange,
+  onPasteCells,
   busy,
   canStart,
   onStart,
@@ -166,6 +176,7 @@ function One({
 }: {
   value: Prospect;
   onChange: (value: Prospect) => void;
+  onPasteCells: (text: string) => void;
   busy: boolean;
   canStart: boolean;
   onStart: () => void;
@@ -189,6 +200,12 @@ function One({
             maxLength={120}
             autoComplete="off"
             onChange={(event) => set({ name: event.target.value })}
+            onPaste={(event) => {
+              const text = event.clipboardData.getData("text").trim();
+              if (!/[\t\n]/.test(text)) return;
+              event.preventDefault();
+              onPasteCells(text);
+            }}
           />
         </Field>
         <Field label="Company">

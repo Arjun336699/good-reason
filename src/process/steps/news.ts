@@ -8,6 +8,9 @@ import type { Finding, Person } from "../types";
  * copies quotes. It also reports bad news, because the rep has to know about it.
  */
 
+/** How far one search for news may go. */
+export const NEWS_WEB = { searches: 5, pages: 6 };
+
 /** How the answer refers to text the rep pasted, instead of a web address. */
 export const PASTED = "pasted";
 
@@ -58,7 +61,8 @@ What makes a good finding, best first
 4. Company news that changes this person's work: an acquisition, new markets, funding, results.
 
 How to work
-- Start with the person, then their team, then the company. Two or three searches usually show whether there is anything.
+- Start with the person, then their team, then the company. Two or three searches usually show whether there is anything. You can search ${NEWS_WEB.searches} times and open ${NEWS_WEB.pages} pages at most.
+- The rep is watching and waiting. Send searches that don't depend on each other at the same time, and open pages the same way.
 - Report a finding only if you opened its page and can copy a quote from it. Search results alone are not enough. If a page doesn't open, look for another one that has the same words, such as the press release.
 - Copy quotes letter by letter. A program compares each one with the page and throws the finding away if the words aren't there. You may skip a few words with "…".
 - The email can only use what is in a quote. So choose the words that carry the fact, with its names and numbers.

@@ -85,7 +85,7 @@ test/                     tests, and the stand-in for Claude
 scripts/live-check.ts     the six examples on a live site, with the real Claude
 ```
 
-Every step writes down what it does as events. The live view shows those events while they arrive, and the same events rebuild a finished run later. They are also the record at the bottom of each run: who did what and when, whether that was Claude, code or the rep. The browser can be closed at any time, because the run carries on without it.
+Every step writes down what it does as events. The live view shows those events while they arrive, and the same events rebuild a finished run later. They are also the record at the bottom of each run: who did what and when, whether that was Claude, code or the rep, and what each step cost. The browser can be closed at any time, because the run carries on without it.
 
 ## Tests
 
@@ -101,4 +101,4 @@ They need no key and cost nothing. They also say nothing about how well Claude s
 node scripts/live-check.ts https://your-site.vercel.app
 ```
 
-It runs the six examples, prints what came out, how long it took and what it cost, and flags every run that didn't end as expected. It spends a few dollars each time. With `--keep`, those runs also become the ones that every new desk starts with, so that a first visit shows real results.
+It runs the six examples and prints every search, page, score and draft, with the time and cost of each step. It flags every run that didn't end as expected. It spends a few dollars each time. With `--keep`, those runs also become the ones that every new desk starts with, so that a first visit shows real results.

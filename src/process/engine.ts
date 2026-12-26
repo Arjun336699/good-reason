@@ -39,6 +39,7 @@ import {
   toSentences,
 } from "./steps/draft";
 import {
+  NEWS_WEB,
   NewsAnswer,
   newsPrompt,
   newsSystem,
@@ -368,7 +369,7 @@ async function news(work: Work): Promise<Result> {
       : newsPrompt(who, prospect.note, today),
     schema: NewsAnswer,
     effort: pastedOnly ? "low" : "medium",
-    web: pastedOnly ? undefined : { searches: 5, pages: 6 },
+    web: pastedOnly ? undefined : NEWS_WEB,
     list: { key: "findings", onItem: take },
     onActivity: (activity) => showActivity(log, "news", activity),
   });
