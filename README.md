@@ -35,7 +35,7 @@ Gemini 3.1 Flash-Lite makes mistakes that bigger models don't, so no question le
 - The searches are written out for it, word for word. It only completes two of them.
 - When it finds nobody by that name, it has to look a second time.
 - Interviews, changes and bad news each have a list of their own to fill, so that none of them gets forgotten.
-- While it searches, it only sees extracts of the pages. So each interview gets a question of its own: open the page, read all of it, and copy three facts.
+- While it searches, it only sees extracts of the pages. So each interview gets a question of its own: open the page, read all of it, and copy what shows how the team works. This person's words and the reporter's go into two lists, because with a single one it sometimes left out everything the person said. Code goes on with the four passages that fit our problems best.
 - A new interview can hold an old story, such as how things were on someone's first day. So Gemini also has to say which facts are from years ago. Those never become the reason.
 - Left alone with a long address, it opened one from memory in a third of all cases. So it is told to use the address letter by letter. If it still goes to another page, nothing from there counts, and the app asks again.
 - Asked to check several quotes from one long page, it leaves some of them out. So each quote gets a question of its own.
@@ -43,8 +43,8 @@ Gemini 3.1 Flash-Lite makes mistakes that bigger models don't, so no question le
 - It has to judge every finding by its number, and it can name only sources that exist.
 - When it says that a finding is about a problem we solve, it has to point to the words. Code looks for them in the quote, and checks that they have something to do with the problem.
 - Code looks for job cuts, breaches and lawsuits as well, because the model misses some.
-- The email follows a recipe of four sentences, with one example. It never says where the person said something, because a page may only repeat another one. The second reader gets its claims with numbers, so it can't object to one that isn't there.
-- About one request in five goes silent. After 5 seconds the app sends the question again next to the first one, and takes whichever answer comes first.
+- The email follows a recipe of four sentences, with one example. It never says where the person said something, because a page may only repeat another one. It says when something happened only if the quote does, because the date of an article is just the day it was printed. The second reader gets its claims with numbers, so it can't object to one that isn't there.
+- Depending on the hour, between one request in ten and one in three goes silent. After 3 to 5 seconds the app sends the question again next to the first one, and takes whichever answer comes first.
 
 ## Start it
 

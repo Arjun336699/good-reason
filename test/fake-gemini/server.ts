@@ -226,15 +226,16 @@ function tryToOpen(
 
 /** What the whole page brings up. Most pages here hold no more than Google showed of them. */
 function quotesOf(page: FakePage | undefined) {
-  if (!page) return { publisher: "", quotes: [] };
+  if (!page) return { publisher: "", they_say: [], reporter_says: [] };
   const [interview] = SCENARIOS.flatMap(
     ({ news }) => news?.answer.said_in_public ?? [],
   ).filter(({ url }) => url === page.url);
-  const shown = (interview?.quotes ?? []) as object[];
-  return {
-    publisher: page.site,
-    quotes: page.quotes ?? shown.map((quote) => ({ ...quote, when: "today" })),
-  };
+  const shown = (interview?.quotes ?? []) as { quote: string }[];
+  const { own = [], told = [] } = Object.groupBy(
+    page.quotes ?? shown.map((quote) => ({ ...quote, when: "today" })),
+    ({ quote }) => (/\b(?:I|we|our)\b/i.test(quote) ? "own" : "told"),
+  );
+  return { publisher: page.site, they_say: own, reporter_says: told };
 }
 
 function copyFromSearch(prompt: string): Interactions.Step[] {

@@ -76,7 +76,7 @@ Rules
 - Write to them as "you", never by their name.
 - Where a source says "their own words", you may write "you said". For every other source, leave out how you know, and never write that they said it.
 - Never name the paper, the website or the show. It may only repeat what was said somewhere else, and nobody wants to be followed around.
-- Put the timing in only if it matters, and never call something "recent" that isn't. If the quote says that it was years ago, say so too.
+- Leave out when it was, unless the quote says so. All you know is when it was printed. If the quote says that it was years ago, say so too.
 - Short words, short sentences. No exclamation marks, no long dashes, no lists, no links.
 - These words sound like an ad, so don't use them: ${LIKE_AN_AD}.
 - Never use these phrases: ${neverSay.join("; ")}.

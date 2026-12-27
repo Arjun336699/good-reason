@@ -69,6 +69,18 @@ describe("several quotes from one page", () => {
     expect(tell.mock.calls).toEqual([[{ ...opened, site: "News" }]]);
   });
 
+  it("are asked about once more when the page opened for another one", async () => {
+    let failed = false;
+    const ask = copying(({ prompt }) => {
+      if (failed || !prompt.includes("Every plant")) return false;
+      failed = true;
+      return true;
+    });
+    const copies = await copyFrom({ ...page, quotes }, ask, vi.fn());
+    expect(copies.map((copied) => copied?.fromGoogle)).toEqual([false, false]);
+    expect(ask).toHaveBeenCalledTimes(3);
+  });
+
   it("are looked up on Google only when their own question got no answer", async () => {
     const ask = copying(
       ({ web, prompt }) => web !== "search" && prompt.includes("Every plant"),

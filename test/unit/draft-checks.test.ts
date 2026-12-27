@@ -74,6 +74,16 @@ it("doesn't sell an old story as news", () => {
   expect(claims(`${cut} long before AI.`, { quote })).toBeNull();
 });
 
+it("doesn't take the day of an interview for the day it happened", () => {
+  const began = "you began to close in eleven days";
+  expect(claims(`In December 2026, ${began}.`)).toContain("in December");
+  expect(claims("You said in December 2026 that it takes 11 days.")).toBeNull();
+  const quote = "since Dec. 1 our close takes eleven days";
+  expect(claims(`In December, ${began}.`, { quote })).toBeNull();
+  const requests = ["Say that it was in December"];
+  expect(claims(`In December, ${began}.`, { requests })).toBeNull();
+});
+
 it("goes by the quote, not by Gemini's own summary of the page", () => {
   expect(claims("Your 14 entities take eleven days to close.")).toBe(
     "“14” isn't in any source.",

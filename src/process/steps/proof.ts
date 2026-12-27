@@ -102,7 +102,7 @@ export function prove(
 }
 
 /** Not "US", which is a country. */
-const IN_FIRST_PERSON = /\b(?:I|[Ww]e|[Mm]y|[Oo]ur|us|me)\b/;
+export const IN_FIRST_PERSON = /\b(?:I|[Ww]e|[Mm]y|[Oo]ur|us|me)\b/;
 
 function drop(finding: Finding, problem: string): Proof {
   return { id: finding.id, ok: false, problem, dateFrom: "none" };

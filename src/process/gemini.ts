@@ -97,12 +97,16 @@ const MAX_TOKENS = 32_000;
  */
 const TIMEOUT_MS = 140_000;
 /**
- * About one call in five goes silent, and the same question gets an answer in seconds when
- * it is asked again. Hardly any of the others makes anybody wait 5 seconds for its next
- * sign of life. So after a silence this long the question goes out once more, next to what
- * is still open, and the first answer counts. The last silence is the one that ends it.
+ * Depending on the hour, one call in ten or one in three goes silent, and the same question
+ * gets an answer in seconds when it is asked again. Hardly any of the others makes anybody
+ * wait 5 seconds for its next sign of life. So after a silence the question goes out once
+ * more, next to what is still open, and the first answer counts. The last silence is the one
+ * that ends it. Searches are what costs money, so a question without any goes out again sooner.
  */
-const SILENCE_MS = [5_000, 6_000, 10_000, 30_000];
+const SILENCE_MS = {
+  search: [5_000, 6_000, 10_000, 30_000],
+  other: [3_000, 4_000, 5_000, 30_000],
+};
 /** After half an answer, a dropped connection or a busy moment. */
 const RETRY_AFTER_MS = [1_500, 5_000];
 
@@ -127,7 +131,9 @@ const connect = () =>
 export function ask<Schema extends z.ZodType>(
   question: Question<Schema>,
 ): Promise<Answer<z.infer<Schema>>> {
-  const { patience = SILENCE_MS.length, onRetry, signal } = question;
+  const isSearch = question.web === "search";
+  const silenceMs = isSearch ? SILENCE_MS.search : SILENCE_MS.other;
+  const { patience = silenceMs.length, onRetry, signal } = question;
   const over = new AbortController();
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
   // Given a signal, the library forgets its own timeout. So every limit is a signal.
@@ -158,9 +164,10 @@ export function ask<Schema extends z.ZodType>(
         if (++silences === patience) {
           return giveUp(new GeminiProblem(why, "another_question"));
         }
-        onRetry?.(why);
+        // After 3 seconds it only makes sure, and that isn't worth telling.
+        if (isSearch || silences > 1) onRetry?.(why);
         send();
-      }, SILENCE_MS[silences]);
+      }, silenceMs[silences]);
     };
     const send = () => {
       const number = costs.push(NOTHING) - 1;

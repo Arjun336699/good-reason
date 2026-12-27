@@ -107,7 +107,7 @@ it("counts the searches of a try that fell silent", async () => {
 });
 
 /** Asks about one page. */
-function about(page: string) {
+function about(page: string, patience?: number) {
   const [onRetry, onActivity] = [vi.fn(), vi.fn()];
   const answer = ask({
     system: "You copy",
@@ -115,11 +115,25 @@ function about(page: string) {
     schema: z.object({ headline: z.string().nullable() }),
     effort: "low",
     web: { page },
+    patience,
     onRetry,
     onActivity,
   });
   return { answer, onRetry, onActivity };
 }
+
+it("asks about a page again sooner, and tells only when that is no use", async () => {
+  goWrong("copy", "goes_silent", 2);
+  const { answer, onRetry } = about(HER_PAGE, 3);
+  await sent(1);
+  await vi.advanceTimersByTimeAsync(3_000);
+  await sent(2);
+  expect(onRetry).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect((await answer).opened).toEqual([HER_PAGE]);
+  expect(onRetry.mock.calls).toEqual([["Gemini went silent."]]);
+  expect(requests).toHaveLength(3);
+});
 
 it("takes an answer from the page it asked about", async () => {
   const { value, opened } = await about(HER_PAGE).answer;
