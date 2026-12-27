@@ -19,8 +19,8 @@ export const EXAMPLES: {
     id: "good_reason",
     situation: "Someone with something to say",
     prospect: {
-      name: "Moonsun Park",
-      company: "Sharp Electronics",
+      name: "David Kennedy",
+      company: "Dell Technologies",
       role: "CFO",
       note: "",
     },

@@ -76,6 +76,8 @@ const THEY_SAID_SO = new RegExp(
 /** Told as if it were new, a win from years ago sounds like a mistake. */
 const YEARS_AGO = /\b(?:years|decades) (?:ago|before|earlier)\b/i;
 const SAYS_WHEN = /\b(?:ago|before|earlier|back (?:in|when)|(?:19|20)\d\d)\b/i;
+const MONTH_OR_YEAR =
+  /\b(?:January|February|March|April|May|June|July|August|September|October|November|December|(?:19|20)\d\d)\b/g;
 /** The rep may know of a talk that nobody else heard. */
 const REP_WAS_THERE = new RegExp(`\\b(?:${SAID}|met)\\b`, "i");
 
@@ -128,6 +130,14 @@ function checkClaims({ sentences }: DraftText, context: DraftContext): Check {
       );
     }
     const quote = findings.find(({ id }) => id === source)?.quote ?? "";
+    const date = quote && !says && dateMissingFrom([quote, ...requests], text);
+    if (date) {
+      return result(
+        "claims",
+        label,
+        `The quote doesn't say that it was in ${date}. That is only when it was printed, so leave it out.`,
+      );
+    }
     if (YEARS_AGO.test(quote) && !SAYS_WHEN.test(text)) {
       return result(
         "claims",
@@ -140,6 +150,17 @@ function checkClaims({ sentences }: DraftText, context: DraftContext): Check {
     return result("claims", label, "No sentence is tied to a finding.");
   }
   return result("claims", label, null);
+}
+
+/** The first month or year that none of the texts has. "Nov." will do for "November". */
+function dateMissingFrom(texts: string[], sentence: string): string | null {
+  const known = texts.join("\n");
+  const missing = sentence
+    .match(MONTH_OR_YEAR)
+    ?.find(
+      (word) => !known.includes(/\d/.test(word) ? word : word.slice(0, 3)),
+    );
+  return missing ?? null;
 }
 
 function checkLength({ sentences }: DraftText): Check {

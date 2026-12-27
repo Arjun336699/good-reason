@@ -1,6 +1,12 @@
-import { expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { DEFAULT_PLAYBOOK } from "@/playbook/default";
 import { siteOf } from "@/process/rules/text";
-import { apart, isInterview, toFinding } from "@/process/steps/news";
+import {
+  apart,
+  isInterview,
+  readInFull,
+  toFinding,
+} from "@/process/steps/news";
 
 const answer = {
   url: "https://news.example/2026/close",
@@ -36,4 +42,62 @@ it("takes an interview apart, quote by quote", () => {
 
 it("leaves out papers that somebody uploaded", () => {
   expect(toFinding({ ...answer, publisher: "Scribd" }, "F1")).toBeNull();
+});
+
+describe("the whole interview", () => {
+  const dana = {
+    name: "Dana Whitlock",
+    firstName: "Dana",
+    role: "Chief Financial Officer",
+    company: "Corvane Foods",
+    companyAliases: [],
+    since: null,
+    source: null,
+  };
+  const { url, publisher, date, title, summary } = answer;
+  const fromExtracts = { url, publisher, date, quotes: [] };
+
+  /** What is left of these passages. The ones from years ago start with "Back then". */
+  async function read(theySay: string[], reporterSays: string[] = []) {
+    const passages = (quotes: string[]) =>
+      quotes.map((quote) => ({
+        ...{ quote, title, summary },
+        when: quote.startsWith("Back then") ? "earlier" : "today",
+      }));
+    const value = {
+      publisher,
+      they_say: passages(theySay),
+      reporter_says: passages(reporterSays),
+    };
+    const { quotes } = await readInFull(
+      fromExtracts,
+      dana,
+      DEFAULT_PLAYBOOK,
+      new Date("2026-12-27"),
+      vi.fn().mockResolvedValue({ value, searched: [], opened: [url] }),
+      vi.fn(),
+    );
+    return quotes.map(({ quote }) => quote);
+  }
+
+  const proud = "I am proudest of the mentors we have";
+  const partner = "We are a partner to every other team now";
+  const weekly = "I meet all of my managers on a Monday";
+  const audit = "We gave the audit samples to an AI agent in May";
+  const named = "Whitlock keeps the reconciliations in one spreadsheet";
+  const nameless = "The project looked at every journal entry";
+
+  it("goes on with the four passages that tell the most", async () => {
+    expect(
+      await read([proud, partner, weekly, audit], [nameless, named]),
+    ).toEqual([audit, named, proud, partner]);
+  });
+
+  it("goes on with what there is when it tells little", async () => {
+    expect(await read([proud], [nameless])).toEqual([proud, nameless]);
+  });
+
+  it("leaves out what was years ago", async () => {
+    expect(await read([`Back then ${audit}`, partner])).toEqual([partner]);
+  });
 });

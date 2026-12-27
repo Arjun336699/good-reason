@@ -92,7 +92,7 @@ ${openings.join("\n")}`;
 const onThePage = (page: ToCopy) =>
   ({
     web: { page: page.url },
-    patience: 2,
+    patience: 3,
     system: copySystem(
       `Open it once, and copy what you are asked for. ${HOW_TO_OPEN} If it doesn't open, leave everything empty.`,
       "the page itself",
@@ -178,21 +178,24 @@ export async function copyFrom(
     told.add(key);
   });
 
+  const onItsOwnPage = (quote: string) =>
+    copy(onThePage({ ...page, quotes: [quote] }), askGemini, onActivity);
   // Nobody knows the page's own address.
-  const hidden = isSearch(page.url);
-  const read = await Promise.all(
-    page.quotes.map((quote) =>
-      hidden
-        ? null
-        : copy(onThePage({ ...page, quotes: [quote] }), askGemini, onActivity),
-    ),
-  );
-  const unread = page.quotes.filter((_, index) => !read[index]);
-  if (unread.length === 0) return read;
+  let copies: (Copied | null)[] = isSearch(page.url)
+    ? page.quotes.map(() => null)
+    : await Promise.all(page.quotes.map(onItsOwnPage));
+  if (copies.some(Boolean)) {
+    // The page does open, so whoever got no answer there asks once more.
+    copies = await Promise.all(
+      copies.map((copied, index) => copied ?? onItsOwnPage(page.quotes[index])),
+    );
+  }
+  const unread = page.quotes.filter((_, index) => !copies[index]);
+  if (unread.length === 0) return copies;
   const shown = await copy(
     inGoogle({ ...page, quotes: unread }),
     askGemini,
     onActivity,
   );
-  return read.map((copied) => copied ?? shown);
+  return copies.map((copied) => copied ?? shown);
 }
