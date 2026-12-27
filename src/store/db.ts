@@ -80,10 +80,11 @@ create table if not exists event (
   primary key (run_id, seq)
 );
 
-create table if not exists spend (
-  day text primary key,
-  usd double precision not null default 0
-);
+-- What the runs of each day have cost. The first start counts the runs that are there.
+create table if not exists day_cost as
+  select to_char(created_at at time zone 'utc', 'YYYY-MM-DD') as day, sum(cost_usd) as usd
+    from run group by 1;
+create unique index if not exists day_cost_by_day on day_cost (day);
 `;
 
 const shared = globalThis as typeof globalThis & { goodReasonDb?: Promise<Db> };

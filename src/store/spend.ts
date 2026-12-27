@@ -12,6 +12,12 @@ export const dailyBudgetUsd = () => Number(process.env.DAILY_BUDGET_USD) || 10;
  */
 const HOLD_USD = 0.5;
 
+/**
+ * Nobody says what a call cost that is broken off. A stopped run breaks off the calls of one
+ * step, and no step has cost more than this.
+ */
+export const BROKEN_OFF_USD = 0.15;
+
 /** Runs that are still at work may give some of what they hold back. */
 export const NO_ROOM =
   "There's no room for another run in today's budget for research. Try again in a few minutes, or tomorrow.";
@@ -22,10 +28,10 @@ const today = () => new Date().toISOString().slice(0, 10);
 export async function holdBudget(): Promise<(() => Promise<void>) | null> {
   const day = today();
   const held = await (await db()).query(
-    `insert into spend (day, usd)
+    `insert into day_cost (day, usd)
      select $1, $2::float8 where $2::float8 <= $3::float8
-     on conflict (day) do update set usd = spend.usd + excluded.usd
-      where spend.usd + excluded.usd <= $3::float8
+     on conflict (day) do update set usd = day_cost.usd + excluded.usd
+      where day_cost.usd + excluded.usd <= $3::float8
      returning day`,
     [day, HOLD_USD, dailyBudgetUsd()],
   );
@@ -38,15 +44,15 @@ export async function addSpend(usd: number): Promise<void> {
 
 async function add(day: string, usd: number): Promise<void> {
   await (await db()).query(
-    `insert into spend (day, usd) values ($1, $2)
-     on conflict (day) do update set usd = spend.usd + excluded.usd`,
+    `insert into day_cost (day, usd) values ($1, $2)
+     on conflict (day) do update set usd = day_cost.usd + excluded.usd`,
     [day, usd],
   );
 }
 
 export async function budgetIsSpent(): Promise<boolean> {
   const rows = await (await db()).query<{ usd: number }>(
-    "select usd from spend where day = $1",
+    "select usd from day_cost where day = $1",
     [today()],
   );
   return Number(rows[0]?.usd ?? 0) + HOLD_USD > dailyBudgetUsd();
