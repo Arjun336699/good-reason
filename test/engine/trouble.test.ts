@@ -5,6 +5,7 @@ import { costsOf, historyOf } from "@/process/history";
 import { buildView } from "@/process/view";
 import { db } from "@/store/db";
 import { createRun, eventsAfter, HEARTBEAT_MS, loadRun } from "@/store/runs";
+import { BROKEN_OFF_USD } from "@/store/spend";
 import { goWrong, requests } from "../fake-gemini/server";
 import { decide, desk, prospect, start, withDesk } from "./setup";
 
@@ -212,7 +213,7 @@ describe("the daily budget", () => {
   const spent = async () => {
     const database = await db();
     const [{ usd }] = await database.query<{ usd: number }>(
-      "select coalesce(sum(usd), 0) as usd from spend",
+      "select coalesce(sum(usd), 0) as usd from day_cost",
     );
     return Number(usd);
   };
@@ -227,7 +228,7 @@ describe("the daily budget", () => {
     expect((await spent()) - before).toBeCloseTo(run.costUsd, 5);
   });
 
-  it("counts what it held when a run is stopped in the middle of an answer", async () => {
+  it("counts a little for what is broken off when a run is stopped", async () => {
     vi.useFakeTimers({ toFake: ["setInterval"] });
     const before = await spent();
     goWrong("person", "goes_silent");
@@ -242,7 +243,7 @@ describe("the daily budget", () => {
 
     expect((await loadRun(id))?.status).toBe("stopped");
     expect(buildView(await eventsAfter(id, 0)).failure).toBeNull();
-    expect((await spent()) - before).toBeCloseTo(0.5, 5);
+    expect((await spent()) - before).toBeCloseTo(BROKEN_OFF_USD, 5);
   });
 
   it("starts nothing when there is no room left for a whole run", async () => {

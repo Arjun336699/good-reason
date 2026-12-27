@@ -2,35 +2,37 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_PLAYBOOK } from "@/playbook/default";
 import { draftPrompt } from "@/process/steps/draft";
 import { newsPrompt } from "@/process/steps/news";
-import { decidePerson, jobOf, type PersonAnswer } from "@/process/steps/person";
+import { decidePerson, jobOf, PersonAnswer } from "@/process/steps/person";
 
 const TODAY = new Date("2026-12-26T09:00:00Z");
 const URL = "https://harrow.example/news/cfo";
 
 type Move = NonNullable<PersonAnswer["move"]>;
+type Candidate = PersonAnswer["people"][number];
+
+const NADIA: Candidate = {
+  name: "Nadia Brandt",
+  first_name: "Nadia",
+  role: "Chief Financial Officer",
+  company: "Harrow Mills",
+  company_aliases: ["Harrow"],
+  since: "2019-11",
+  tell_apart: "Finance chief of a flour maker",
+  url: URL,
+  site: "Harrow Mills",
+  quote: null,
+  at_listed_company: true,
+};
 
 /** Gemini found her at Harrow Mills, and read what comes next for her. */
 const whatNext = (
   next: Pick<Move, "status" | "to_role" | "to_company"> & Partial<Move>,
+  people = [NADIA],
 ) =>
   decidePerson(
     { name: "Nadia Brandt", company: "Harrow Mills", role: "", note: "" },
-    {
-      people: [
-        {
-          name: "Nadia Brandt",
-          first_name: "Nadia",
-          role: "Chief Financial Officer",
-          company: "Harrow Mills",
-          company_aliases: ["Harrow"],
-          since: "2019-11",
-          tell_apart: "Finance chief of a flour maker",
-          url: URL,
-          site: "Harrow Mills",
-          quote: null,
-          at_listed_company: true,
-        },
-      ],
+    PersonAnswer.parse({
+      people,
       move: {
         from_role: "Chief Financial Officer",
         from_company: "Harrow Mills",
@@ -43,17 +45,86 @@ const whatNext = (
         ...next,
       },
       is_private_person: false,
-    },
+    }),
   );
 
-it("doesn't ask about a new job at the same company", () => {
-  const decision = whatNext({
-    status: "will_move",
-    to_role: "Chief Executive Officer",
-    to_company: "Harrow Mills Inc.",
+describe("a new job at the same company", () => {
+  const chair = { ...NADIA, role: "Executive Chair", since: "2026-09" };
+  const nowChair = {
+    status: "has_moved" as const,
+    to_role: "Executive Chair",
+    to_company: "Harrow Mills",
+    starts: "2026-09-01",
+  };
+
+  it("is no question for the rep", () => {
+    const { question, person } = whatNext({
+      status: "will_move",
+      to_role: "Chief Executive Officer",
+      to_company: "Harrow Mills Inc.",
+    });
+    expect(question).toBeNull();
+    expect(person).toMatchObject({ role: "Chief Financial Officer" });
   });
-  expect(decision.question).toBeNull();
-  expect(decision.person).toMatchObject({ role: "Chief Financial Officer" });
+
+  it.each([
+    ["nobody", []],
+    ["them in the old one", [NADIA]],
+  ])("counts when Gemini tells of it, but lists %s", (_, people) => {
+    const { question, person } = whatNext(nowChair, people);
+    expect(question).toBeNull();
+    expect(person).toMatchObject({
+      name: "Nadia Brandt",
+      firstName: "Nadia",
+      role: "Executive Chair",
+      company: "Harrow Mills",
+      since: "2026-09-01",
+    });
+  });
+
+  it.each([
+    ["Quillon Foods and Harrow Mills", "Quillon Foods", []],
+    ["Quillon Foods", "Quillon Foods Inc.", ["Harrow Mills", "Harrow"]],
+  ])("is seen when the news calls the company %s", (to_company, company, company_aliases) => {
+    const { question, person } = whatNext({ ...nowChair, to_company }, [
+      { ...chair, company, company_aliases, at_listed_company: false },
+    ]);
+    expect(question).toBeNull();
+    expect(person).toMatchObject({ role: "Executive Chair", company });
+    expect(person?.companyAliases).toContain("Harrow Mills");
+  });
+
+  it("isn't mixed up with one at another company", () => {
+    const elsewhere = { ...nowChair, to_company: "Harrow Mills Logistics" };
+    for (const person of [NADIA, { ...chair, company: "Harrow Logistics" }]) {
+      expect(whatNext(elsewhere, [person]).question?.title).toBe(
+        "Nadia Brandt has left Harrow Mills",
+      );
+    }
+  });
+});
+
+it("doesn't say that someone left the company when no page does", () => {
+  // The small model wrote "None" here instead of leaving the gap.
+  const unknown = { to_role: "None", to_company: "None", starts: null };
+  const { question } = whatNext({
+    status: "has_moved",
+    ...unknown,
+    leaves: "2025-01-01",
+  });
+  expect(question).toMatchObject({
+    title: "Nadia Brandt is no longer Chief Financial Officer at Harrow Mills",
+    text: "The list is out of date since 1 January 2025, and no page says what they do now.",
+  });
+  expect(question?.options.map((option) => option.id)).toEqual([
+    "successor",
+    "drop",
+  ]);
+  expect(whatNext({ status: "will_move", ...unknown }).question).toMatchObject({
+    title:
+      "Nadia Brandt is stepping down as Chief Financial Officer at Harrow Mills",
+    text: "No page says what they will do next. Their last day is 1 March 2027.",
+  });
 });
 
 it("always says when someone has died, whatever else Gemini filled in", () => {
@@ -95,10 +166,6 @@ describe("someone who is about to change jobs", () => {
     expect(person).toBeNull();
     expect(question?.text).toBe(
       "They will become Chief Financial Officer, The Quillon Company. Their last day is 1 March 2027.",
-    );
-    const leaving = { to_role: null, to_company: null, starts: null };
-    expect(whatNext({ ...toQuillon, ...leaving }).question?.text).toBe(
-      "No page says where they are going. Their last day is 1 March 2027.",
     );
   });
 

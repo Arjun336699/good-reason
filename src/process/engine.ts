@@ -12,7 +12,7 @@ import {
   saveRun,
   triedTooOften,
 } from "@/store/runs";
-import { addSpend, holdBudget, NO_ROOM } from "@/store/spend";
+import { addSpend, BROKEN_OFF_USD, holdBudget, NO_ROOM } from "@/store/spend";
 import { getPlaybook, listContacts } from "@/store/workspace";
 import type { Cost } from "./cost";
 import { type Activity, type Answer, ask, GeminiProblem } from "./gemini";
@@ -210,9 +210,8 @@ async function workOnRun(run: Run, handOverAt: number): Promise<void> {
     await save({ status: "failed", headline: message });
   } finally {
     clearInterval(heartbeat);
-    // A call that is broken off still costs money, and nobody says how much. What was
-    // held back for this run then counts as spent.
-    if (!cancel.signal.aborted) await giveBack?.();
+    await giveBack?.();
+    if (cancel.signal.aborted) await addSpend(BROKEN_OFF_USD);
   }
 }
 

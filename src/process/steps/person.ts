@@ -11,6 +11,16 @@ import { HOW_TO_SEARCH, query, sendThese } from "./searching";
  * what the answer means, and asks the rep whenever the list and the web disagree.
  */
 
+/** Text that may be missing. A small model sometimes writes "None" then. */
+const MaybeText = z.preprocess(
+  (text) => (/^(none|null|n\/a|unknown)$/i.test(String(text)) ? null : text),
+  z.string().nullable(),
+);
+
+const SiteAnswer = z
+  .string()
+  .describe("Name of that website, such as Reuters. Never a headline");
+
 const Candidate = z.object({
   name: z.string(),
   first_name: z.string().describe("The first name colleagues would use"),
@@ -19,12 +29,12 @@ const Candidate = z.object({
   company_aliases: z
     .array(z.string())
     .describe("Other names the press uses for this company. Empty if none."),
-  since: z.string().nullable().describe("Start of the current job, YYYY-MM"),
+  since: MaybeText.describe("Start of the current job, YYYY-MM"),
   tell_apart: z
     .string()
     .describe("Under 12 words that tell this person from others with the name"),
   url: z.string().describe("Address of a page that states the current job"),
-  site: z.string().describe("Name of that site or publication"),
+  site: SiteAnswer,
   quote: z
     .string()
     .nullable()
@@ -35,6 +45,7 @@ const Candidate = z.object({
     .boolean()
     .describe("True if they work at the company on the list today"),
 });
+type Candidate = z.infer<typeof Candidate>;
 
 export const PersonAnswer = z.object({
   people: z
@@ -45,22 +56,16 @@ export const PersonAnswer = z.object({
       status: z.enum(["has_moved", "will_move", "has_died"]),
       from_role: z.string(),
       from_company: z.string(),
-      to_role: z.string().nullable(),
-      to_company: z.string().nullable(),
-      leaves: z
-        .string()
-        .nullable()
-        .describe(
-          "Last day in the old job, YYYY-MM-DD or YYYY-MM. Null if no page says it.",
-        ),
-      starts: z
-        .string()
-        .nullable()
-        .describe(
-          "First day in the new job, YYYY-MM-DD or YYYY-MM. Often weeks after the last day in the old one. Null if no page says it.",
-        ),
+      to_role: MaybeText,
+      to_company: MaybeText,
+      leaves: MaybeText.describe(
+        "Last day in the old job, YYYY-MM-DD or YYYY-MM. Null if no page says it.",
+      ),
+      starts: MaybeText.describe(
+        "First day in the new job, YYYY-MM-DD or YYYY-MM. Often weeks after the last day in the old one. Null if no page says it.",
+      ),
       url: z.string().describe("Address of a page that says so"),
-      site: z.string().describe("Name of that site or publication"),
+      site: SiteAnswer,
       quote: z
         .string()
         .describe(
@@ -80,12 +85,14 @@ export const PersonAnswer = z.object({
     .describe("True if nothing public ties this name to a working role"),
 });
 export type PersonAnswer = z.infer<typeof PersonAnswer>;
+type Move = NonNullable<PersonAnswer["move"]>;
 
 export const personSystem = `You make sure a sales rep is about to write to the right person. You get a name from a contact list, often with a company and a job title. Lists go stale: every year about one in eight senior people changes jobs, and many people share a name. Find out who this is today.
 
 How to work
 - Search in plain words, without quotation marks. Then pick one page that states the person's current job, so the claim can be checked. The company's own site, a press release or a news report is best, and never LinkedIn.
 - If the list names a company and the person has left it, or has announced that they will, fill in "move". Say who has the old job now if a page says so.
+- Someone who only got another job at that company hasn't left it. List them with the job they have today, and leave "move" empty.
 - If the person has died, say so in "move" too. Old lists hold such names, and nobody should write to them.
 - If several different people fit, list each of them. Never pick one because they are better known.
 - If nobody fits, return an empty list. A guess here means that a stranger gets the email.
@@ -137,23 +144,26 @@ export function decidePerson(
   prospect: Prospect,
   answer: PersonAnswer,
 ): PersonDecision {
-  const people = answer.people.slice(0, 4);
+  const { move } = answer;
+  let people = answer.people.slice(0, 4);
+  if (move) {
+    const mover =
+      people.find((p) => sameName(p.name, prospect.name)) ?? people[0];
+    if (move.status === "has_died" || hasLeft(prospect, move, mover)) {
+      return askAboutMove(prospect, move, mover);
+    }
+    // A new job at the same company is no reason to ask. The email still finds them there.
+    people = [
+      inTheirJob(prospect, move, mover),
+      ...people.filter((p) => p !== mover),
+    ];
+  }
   // The name on the list is what the rep calls the company, and often what the press does.
   const candidates = people.map((p) =>
     toPerson(p, p.at_listed_company ? prospect.company : ""),
   );
-  const { move } = answer;
-  // A new job at the same company is no reason to ask. The email still finds them there.
-  const leaves =
-    prospect.company && !sameCompany(prospect.company, move?.to_company ?? "");
 
-  if (move && (leaves || move.status === "has_died")) {
-    const mover =
-      people.find((p) => sameName(p.name, prospect.name)) ?? people[0];
-    return askAboutMove(prospect, move, mover);
-  }
-
-  if (foundNobody(answer)) {
+  if (!move && foundNobody(answer)) {
     return ask([], {
       kind: "not_found",
       title: `Can't tell who ${prospect.name} is`,
@@ -208,10 +218,56 @@ export function decidePerson(
   });
 }
 
+/**
+ * News may name the company in another way than the list does, such as "Alphabet and Google"
+ * or only "Alphabet". Each name in it counts, and so does every other one Gemini knows.
+ */
+function hasLeft(
+  { company }: Prospect,
+  { to_company }: Move,
+  mover: Candidate | undefined,
+): boolean {
+  if (!to_company) return Boolean(company) || !mover;
+  // Without a company on the list, there is none to leave.
+  if (!company) return false;
+  const names = [to_company, ...to_company.split(/ and |[/(),]/)];
+  const goesTo = (company: string) =>
+    names.some((name) => sameCompany(name, company));
+  if (mover && goesTo(mover.company)) names.push(...mover.company_aliases);
+  return !goesTo(company);
+}
+
+/**
+ * Someone with a new job at the same company. Gemini sometimes reports it as a move, and
+ * lists them in their old job or not at all.
+ */
+function inTheirJob(
+  { name, company }: Prospect,
+  move: Move,
+  mover: Candidate | undefined,
+): Candidate {
+  const { from_role, to_role, starts, url, site, quote } = move;
+  const listed = mover ?? {
+    name,
+    first_name: name.split(" ")[0],
+    role: from_role,
+    company: company || (move.to_company ?? ""),
+    company_aliases: [],
+    since: null,
+    tell_apart: "",
+    url,
+    site,
+    quote,
+  };
+  const newJob = move.status === "has_moved" &&
+    to_role && { role: to_role, since: starts, url, site, quote };
+  return { ...listed, ...newJob, at_listed_company: true };
+}
+
 function askAboutMove(
   prospect: Prospect,
-  move: NonNullable<PersonAnswer["move"]>,
-  mover: z.infer<typeof Candidate> | undefined,
+  move: Move,
+  mover: Candidate | undefined,
 ): PersonDecision {
   const died = move.status === "has_died";
   const gone = move.status === "has_moved";
@@ -267,11 +323,17 @@ function askAboutMove(
       textLabel: null,
     });
   }
+  // Without a new company, all that is sure is that they give up the job.
+  const oldJob = `${move.from_role} at ${move.from_company}`;
+  const [now, soon] = move.to_company
+    ? [
+        `has left ${move.from_company}`,
+        `is about to leave ${move.from_company}`,
+      ]
+    : [`is no longer ${oldJob}`, `is stepping down as ${oldJob}`];
   return ask(candidates, {
     kind: "moved",
-    title: gone
-      ? `${name} has left ${move.from_company}`
-      : `${name} is about to leave ${move.from_company}`,
+    title: `${name} ${gone ? now : soon}`,
     text: gone ? afterTheMove(move, newJob) : beforeTheMove(move, newJob),
     source,
     options,
@@ -279,19 +341,19 @@ function askAboutMove(
   });
 }
 
-type Dates = Pick<NonNullable<PersonAnswer["move"]>, "leaves" | "starts">;
+type Dates = Pick<Move, "leaves" | "starts">;
 
 function afterTheMove({ leaves, starts }: Dates, newJob: string): string {
   return newJob
     ? `The list is out of date. They are now ${newJob}${starts ? `, since ${readable(starts)}` : ""}.`
-    : `The list is out of date${leaves ? ` since ${readable(leaves)}` : ""}, and no page says where they went.`;
+    : `The list is out of date${leaves ? ` since ${readable(leaves)}` : ""}, and no page says what they do now.`;
 }
 
 function beforeTheMove({ leaves, starts }: Dates, newJob: string): string {
   return [
     newJob
       ? `They will become ${newJob}${starts ? `, from ${readable(starts)}` : ""}.`
-      : "No page says where they are going.",
+      : "No page says what they will do next.",
     leaves && `Their last day is ${readable(leaves)}.`,
   ]
     .filter(Boolean)
@@ -302,7 +364,7 @@ function ask(candidates: Person[], question: Question): PersonDecision {
   return { person: null, question, candidates, result: question.title };
 }
 
-function toPerson(p: z.infer<typeof Candidate>, alsoCalled = ""): Person {
+function toPerson(p: Candidate, alsoCalled = ""): Person {
   const companyAliases = [...p.company_aliases];
   if (
     alsoCalled &&
