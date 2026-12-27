@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { nameKey, personIsOnPage } from "@/process/rules/names";
 import {
+  markSkipped,
   openingOf,
   pageKey,
   quoteIsOnPage,
@@ -80,6 +81,43 @@ describe("a quote with a break in it", () => {
     const page =
       "“We built it ourselves.” That took three years, two consultants and a lot of patience from everyone involved. “It closes the books in two days,” she said.";
     expect(quoteIsOnPage(quote, page)).toBe(false);
+  });
+});
+
+describe("a quote that skips a sentence and doesn't say so", () => {
+  const page =
+    "We use AI for our stock. They used to start on it at the end of day one, and it would be a very late night for them. Now we get it done within an hour. We still take two days.";
+
+  it("gets a mark in that place, and nowhere else", () => {
+    const quote =
+      "We use AI for our stock. Now we get it done within an hour. We still take two days.";
+    const marked = markSkipped(quote, page);
+    expect(marked).toBe(
+      "We use AI for our stock. … Now we get it done within an hour. We still take two days.",
+    );
+    expect(quoteIsOnPage(quote, page)).toBe(false);
+    expect(quoteIsOnPage(marked, page)).toBe(true);
+  });
+
+  it.each([
+    [
+      "when it skips nothing",
+      "Now we get it done within an hour. We still take two days",
+    ],
+    [
+      "when it has a mark already",
+      "We use AI for our stock … Now we get it done within an hour",
+    ],
+    [
+      "when other words are wrong too",
+      "We use AI for our stock. Now we get it done within a minute",
+    ],
+    [
+      "when the order is wrong",
+      "We still take two days. We use AI for our stock",
+    ],
+  ])("stays as it is %s", (_, quote) => {
+    expect(markSkipped(quote, page)).toBe(quote);
   });
 });
 

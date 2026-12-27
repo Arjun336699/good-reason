@@ -110,7 +110,7 @@ export const PAGES: FakePage[] = [
     "Tessel Health",
     "Tessel Health names Marcus Oyelaran chief financial officer",
     62,
-    "Tessel Health today named Marcus Oyelaran chief financial officer. Oyelaran joins from Brightline Rail, where he was vice president of finance. He will bring the billing teams of Tessel's 40 clinics together.\n\n“Our clinics each close their own books today, and I want that done once, in one place,” said Oyelaran. “At Brightline we got the close down from nine days to four.”",
+    "Tessel Health today named Marcus Oyelaran chief financial officer. Oyelaran joins from Brightline Rail, where he was vice president of finance. He will bring the billing teams of Tessel's 40 clinics together.\n\n“Our clinics each close their own books today. That keeps about ninety people busy in the first week of every month. I want it done once, in one place,” said Oyelaran. “At Brightline we got the close down from nine days to four.”",
     {
       speaker: "Marcus Oyelaran",
       quotes: [
@@ -122,8 +122,9 @@ export const PAGES: FakePage[] = [
             "At his last company he cut the close from nine days to four.",
         },
         {
+          // Gemini leaves out what he says in between, and doesn't mention it.
           quote:
-            "Our clinics each close their own books today, and I want that done once, in one place",
+            "Our clinics each close their own books today. I want it done once, in one place",
           when: "today",
           title: "Wants 40 clinics to close their books once",
           summary:
