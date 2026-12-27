@@ -95,8 +95,10 @@ function describe(
     case "question":
       return code(`Stopped to ask. ${body.question.title}`);
     case "finding": {
-      const { title, url, publisher } = body.finding;
-      return gemini(`Found ${quoted(title)}`, { url, site: publisher });
+      const { id, url, publisher } = body.finding;
+      return step === "proof"
+        ? code(`Put “…” where the quote for ${title(id)} skips a sentence`)
+        : gemini(`Found ${title(id)}`, { url, site: publisher });
     }
     case "proof": {
       const { id, ok, problem, fromGoogle } = body.proof;

@@ -116,13 +116,14 @@ describe("the happy path", () => {
 
   it("counts the cost of every call", async () => {
     const { id, run } = await start(prospect("Dana Whitlock", "Corvane Foods"));
-    // The page about her job is opened, then her interview, and then the three with quotes.
-    // One doesn't let us in.
+    // The page about her job is opened, then her interview, and then a page for each of the
+    // four quotes. One doesn't let us in.
     expect(requests.map((r) => r.step)).toEqual([
       "person",
       "copy",
       "news",
       "read",
+      "copy",
       "copy",
       "copy",
       "copy",
@@ -132,10 +133,10 @@ describe("the happy path", () => {
       "draft",
       "cold_read",
     ]);
-    // 11 calls of 9,000 tokens in and 700 out, plus 6 searches. The call whose page doesn't
+    // 12 calls of 9,000 tokens in and 700 out, plus 6 searches. The call whose page doesn't
     // open ends there, and nobody says what it cost until then.
     const call = (9000 * 0.25 + 700 * 1.5) / 1_000_000;
-    expect(run.costUsd).toBeCloseTo(11 * call + 6 * 0.014, 5);
+    expect(run.costUsd).toBeCloseTo(12 * call + 6 * 0.014, 5);
     const byStep = costsOf(await eventsAfter(id, 0));
     expect(byStep.map(([step]) => step)).toEqual([
       "person",
@@ -207,6 +208,31 @@ describe("edge case: they changed jobs", () => {
         publisher: "Tessel Health",
       },
     ]);
+  });
+
+  it("marks where his quote skips a sentence, and says so", async () => {
+    const { id } = await start(prospect("Marcus Oyelaran", "Brightline Rail"));
+    const { view } = await decide(id, {
+      do: "answer",
+      option: "person-0",
+      text: "",
+    });
+    expect(view.findings).toMatchObject([
+      {
+        state: "picked",
+        finding: {
+          quote:
+            "Our clinics each close their own books today. … I want it done once, in one place",
+        },
+      },
+    ]);
+    // Whoever writes the email gets to see the same words.
+    const { prompt } = requests.find((r) => r.step === "draft") ?? {};
+    expect(prompt).toContain("own books today. … I want it done once");
+    const record = historyOf(await eventsAfter(id, 0));
+    expect(record.map(({ what }) => what)).toContain(
+      "Put “…” where the quote for “Wants 40 clinics to close their books once” skips a sentence",
+    );
   });
 
   it("starts over with whoever has the old job now", async () => {

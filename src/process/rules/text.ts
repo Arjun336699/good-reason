@@ -133,6 +133,29 @@ function isWithin(quote: string, page: string): boolean {
   return false;
 }
 
+/** True where a quote skips something, and also where it may skip a sentence without a word. */
+export const mayLeaveOut = (quote: string) =>
+  GAP.test(quote) || NEXT_SENTENCE.test(quote);
+
+/**
+ * Gemini now and then leaves out a sentence in the middle of a quote and doesn't say so. If
+ * all the rest is on the page, this puts "…" in its place. Any other quote stays as it is.
+ */
+export function markSkipped(quote: string, page: string): string {
+  if (quoteIsOnPage(quote, page)) return quote;
+  const sentences = quote.split(NEXT_SENTENCE);
+  const join = (marks: boolean[]) =>
+    sentences.reduce((a, b, i) => `${a} ${marks[i] ? "… " : ""}${b}`);
+  const marks = sentences.map(() => true);
+  if (!quoteIsOnPage(join(marks), page)) return quote;
+  // Only where the page needs it.
+  for (const i of marks.keys()) {
+    marks[i] = false;
+    marks[i] = !quoteIsOnPage(join(marks), page);
+  }
+  return join(marks);
+}
+
 export function countWords(text: string): number {
   return text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
 }

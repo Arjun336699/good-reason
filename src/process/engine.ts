@@ -20,7 +20,7 @@ import { greeting } from "./letter";
 import { addDays } from "./rules/dates";
 import { checkDraft } from "./rules/draft-checks";
 import { LOOK_AGAIN_DAYS, ownWordsIn } from "./rules/score";
-import { pageKey } from "./rules/text";
+import { markSkipped, pageKey } from "./rules/text";
 import { lineForAi } from "./rules/traps";
 import { type RunState, requestsIn, type Stage } from "./state";
 import { type Copied, copyFrom, type ToCopy } from "./steps/copy";
@@ -302,7 +302,7 @@ async function person(work: Work): Promise<Result> {
   }
   let decision = decidePerson(prospect, value);
   const basis = basisOf(prospect, decision);
-  const copied = basis && (await secondReading(work, "person", basis));
+  const [copied] = basis ? await secondReading(work, "person", basis) : [];
   if (copied) decision = confirm(decision, copied);
 
   if (decision.question) {
@@ -437,27 +437,33 @@ async function proof(work: Work): Promise<Result> {
     ({ id }) => !state.proofs.some((p) => p.id === id),
   );
   const proofs: Proof[] = [];
-  const check = (findings: Finding[], copied: Parameters<typeof prove>[2]) => {
-    for (const finding of findings) {
-      const proof = prove(finding, who, copied, today);
-      proofs.push(proof);
-      log.add("proof", { kind: "proof", proof });
+  const marked = new Map<string, Finding>();
+  const check = (found: Finding, copied: Parameters<typeof prove>[2]) => {
+    const quote = copied ? markSkipped(found.quote, copied.text) : found.quote;
+    const finding = { ...found, quote };
+    if (quote !== found.quote) {
+      marked.set(found.id, finding);
+      log.add("proof", { kind: "finding", finding });
     }
+    const proof = prove(finding, who, copied, today);
+    proofs.push(proof);
+    log.add("proof", { kind: "proof", proof });
   };
 
   log.add("proof", { kind: "step_started", keep: state.proofs.length > 0 });
-  // One look at each page is enough, however many quotes come from it.
   const pages = Map.groupBy(open, ({ url }) => url && pageKey(url));
   const looks = await Promise.allSettled(
     [...pages.values()].map(async (findings) => {
       const { url, publisher: site } = findings[0];
-      if (url === null) {
-        const pasted = { text: prospect.note, passages: [], fromGoogle: false };
-        return check(findings, pasted);
-      }
       const quotes = findings.map(({ quote }) => quote);
-      const page = { url, site, quotes, who };
-      check(findings, await secondReading(work, "proof", page));
+      const pasted = { text: prospect.note, passages: [], fromGoogle: false };
+      const copies =
+        url === null
+          ? quotes.map(() => pasted)
+          : await secondReading(work, "proof", { url, site, quotes, who });
+      for (const [index, finding] of findings.entries()) {
+        check(finding, copies[index]);
+      }
     }),
   );
   const broken = looks.find((look) => look.status === "rejected");
@@ -471,7 +477,13 @@ async function proof(work: Work): Promise<Result> {
         : `${proven} of ${count(proofs.length, "quote")} found word for word`,
     tone: proven > 0 ? "good" : "plain",
   });
-  return { state: { proofs: [...state.proofs, ...proofs] }, next: "reason" };
+  return {
+    state: {
+      findings: state.findings.map((found) => marked.get(found.id) ?? found),
+      proofs: [...state.proofs, ...proofs],
+    },
+    next: "reason",
+  };
 }
 
 // 5. The reason
@@ -683,16 +695,16 @@ async function secondReading(
   { ask, log }: Work,
   step: Step,
   page: ToCopy,
-): Promise<Copied | null> {
-  const copied = await copyFrom(page, ask, (activity) =>
+): Promise<(Copied | null)[]> {
+  const copies = await copyFrom(page, ask, (activity) =>
     log.add(step, activity),
   );
-  const [quote] = copied?.forAi ?? [];
+  const [quote] = copies.flatMap((copied) => copied?.forAi ?? []);
   if (quote) {
     const { url, site } = page;
     log.add(step, { kind: "trap", trap: { url, site, quote } });
   }
-  return copied;
+  return copies;
 }
 
 function known(who: Person | null): Person {

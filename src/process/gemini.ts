@@ -282,16 +282,21 @@ async function askOnce<Schema extends z.ZodType>(
             Object.assign(steps.get(event.index) ?? {}, event.delta);
           }
           break;
-        case "step.stop":
-          report(steps.get(event.index), queries, searched, opened, onActivity);
+        case "step.stop": {
+          const step = steps.get(event.index);
+          const isPage = step?.type === "url_context_result";
+          if (isPage) holdTo(web, step, opened);
+          report(step, queries, searched, opened, onActivity);
           // Nobody says what a call cost that breaks off. Its searches are most of it.
           if (cost === NOTHING) {
             onCost(costOfSearches([...queries.values()].flat().length));
           }
-          if (steps.get(event.index)?.type === "url_context_result") {
-            holdTo(web, opened);
+          if (isPage && opened.length === 0) {
+            const why = "The page didn't open.";
+            throw new GeminiProblem(why, "another_question");
           }
           break;
+        }
         case "interaction.completed": {
           const { interaction } = event;
           status = interaction.status;
@@ -365,15 +370,23 @@ function report(
 }
 
 /**
- * When a page doesn't open, a small model tries other addresses, down to ones it makes up.
- * What it finds there isn't what it was asked about, so the question ends here.
+ * A small model now and then opens an address that it makes up. It does so in place of the
+ * page it was asked about, or because that page doesn't have enough for it. Nothing it finds
+ * there counts, so this try is over.
  */
-function holdTo(web: Question<z.ZodType>["web"], opened: string[]) {
+function holdTo(
+  web: Question<z.ZodType>["web"],
+  { result = [] }: Partial<Interactions.URLContextResultStep>,
+  opened: string[],
+) {
   if (typeof web !== "object") return;
-  const isAsked = (url: string) => pageKey(url) === pageKey(web.page);
-  if (opened.length === 0 || !opened.every(isAsked)) {
-    throw new GeminiProblem("The page didn't open.", "another_question");
-  }
+  const { page } = web;
+  if (result.every(({ url = page }) => pageKey(url) === pageKey(page))) return;
+  throw new GeminiProblem(
+    "Gemini went to another page.",
+    // Once it has read the page, asking again would only end the same way.
+    opened.length > 0 ? "another_question" : "another_try",
+  );
 }
 
 function readAnswer<Schema extends z.ZodType>(

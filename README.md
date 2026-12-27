@@ -22,7 +22,7 @@ The idea behind the split: Gemini is good at reading and writing, so it does tha
 
 ### Why each quote is read twice
 
-Google shows Gemini extracts of the pages it finds, and never hands them over to us. So code can't look a quote up by itself, and a quote that Gemini made up would look like any other. That is why a second, fresh Gemini opens the page. It gets the address and the first few words of each quote, never the rest, and copies what follows. If nobody wrote those words, there is nothing to copy. Code only accepts a quote when both readings agree.
+Google shows Gemini extracts of the pages it finds, and never hands them over to us. So code can't look a quote up by itself, and a quote that Gemini made up would look like any other. That is why a second, fresh Gemini opens the page. It gets the address and the first few words of the quote, never the rest, and copies what follows. If nobody wrote those words, there is nothing to copy. Code only accepts a quote when both readings agree.
 
 The second Gemini also names whoever says those words on the page. Only if that is this person, and there is an "I" or a "we" in the quote, may the email say "you said". Without one, it may be a reporter's sentence about them.
 
@@ -37,7 +37,9 @@ Gemini 3.1 Flash-Lite makes mistakes that bigger models don't, so no question le
 - Interviews, changes and bad news each have a list of their own to fill, so that none of them gets forgotten.
 - While it searches, it only sees extracts of the pages. So each interview gets a question of its own: open the page, read all of it, and copy three facts.
 - A new interview can hold an old story, such as how things were on someone's first day. So Gemini also has to say which facts are from years ago. Those never become the reason.
-- When a page doesn't open, it tries other addresses, down to ones it makes up. So the question ends as soon as it leaves the page it was asked about.
+- Left alone with a long address, it opened one from memory in a third of all cases. So it is told to use the address letter by letter. If it still goes to another page, nothing from there counts, and the app asks again.
+- Asked to check several quotes from one long page, it leaves some of them out. So each quote gets a question of its own.
+- It may skip a sentence in the middle of a quote and not say so. If all the other words are on the page, code puts "…" in that place.
 - It has to judge every finding by its number, and it can name only sources that exist.
 - When it says that a finding is about a problem we solve, it has to point to the words. Code looks for them in the quote, and checks that they have something to do with the problem.
 - Code looks for job cuts, breaches and lawsuits as well, because the model misses some.

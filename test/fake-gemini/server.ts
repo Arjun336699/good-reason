@@ -60,6 +60,8 @@ type Trouble =
   | "stops_halfway"
   | "has_a_first_version"
   | "finds_nobody"
+  | "opens_another_page"
+  | "goes_on_to_another_page"
   | "search_fails"
   | "bad_news_page_is_gone";
 
@@ -206,17 +208,19 @@ function open(
   prompt: string,
   answer: (page: FakePage | undefined) => unknown,
 ): Interactions.Step[] {
-  const id = `page_${++ids}`;
   const url = prompt.match(/^Page: (.+)$/m)?.[1] ?? "";
   const page = pageThat((page) => page.url === url && !page.closed);
+  return [...tryToOpen(url, page ? "success" : "paywall"), says(answer(page))];
+}
+
+function tryToOpen(
+  url: string,
+  status: Interactions.URLContextResult["status"],
+): Interactions.Step[] {
+  const id = `page_${++ids}`;
   return [
     { type: "url_context_call", id, arguments: { urls: [url] } },
-    {
-      type: "url_context_result",
-      call_id: id,
-      result: [{ url, status: page ? "success" : "paywall" }],
-    },
-    says(answer(page)),
+    { type: "url_context_result", call_id: id, result: [{ url, status }] },
   ];
 }
 
@@ -420,6 +424,9 @@ const BREAKS: Partial<Record<Trouble, Ending["breaks"]>> = {
   goes_silent_midway: { after: 3, by: "silence" },
 };
 
+/** An address that nobody gave it. */
+const MADE_UP = tryToOpen("https://corvane.example/made-up", "error");
+
 async function read(request: IncomingMessage): Promise<Request> {
   let text = "";
   for await (const chunk of request) text += chunk;
@@ -483,6 +490,14 @@ async function handle(
     }
     case "finds_nobody":
       return stream(response, [says(NOBODY)]);
+    case "opens_another_page":
+      return stream(response, [...MADE_UP, ...steps.slice(-1)]);
+    case "goes_on_to_another_page":
+      return stream(response, [
+        ...steps.slice(0, -1),
+        ...MADE_UP,
+        ...steps.slice(-1),
+      ]);
     case "search_fails":
       return stream(
         response,

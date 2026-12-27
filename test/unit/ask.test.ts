@@ -106,18 +106,19 @@ it("counts the searches of a try that fell silent", async () => {
   expect(cost.usd).toBeGreaterThan(usual.cost.usd);
 });
 
-/** Asks about one page. The stand-in opens whichever page the prompt names. */
-function about(page: string, opens = page) {
-  const onActivity = vi.fn();
+/** Asks about one page. */
+function about(page: string) {
+  const [onRetry, onActivity] = [vi.fn(), vi.fn()];
   const answer = ask({
     system: "You copy",
-    prompt: `Page: ${opens}`,
+    prompt: `Page: ${page}`,
     schema: z.object({ headline: z.string().nullable() }),
     effort: "low",
     web: { page },
+    onRetry,
     onActivity,
   });
-  return { answer, onActivity };
+  return { answer, onRetry, onActivity };
 }
 
 it("takes an answer from the page it asked about", async () => {
@@ -126,17 +127,35 @@ it("takes an answer from the page it asked about", async () => {
   expect(opened).toEqual([HER_PAGE]);
 });
 
-it.each([
-  ["doesn't open", CLOSED_PAGE, CLOSED_PAGE],
-  ["isn't the one that Gemini opens", CLOSED_PAGE, HER_PAGE],
-])("takes none when that page %s, and shows what was tried", async (_, page, opens) => {
-  const { answer, onActivity } = about(page, opens);
+it("takes none when that page doesn't open, and shows that it tried", async () => {
+  const { answer, onActivity } = about(CLOSED_PAGE);
   await expect(answer).rejects.toMatchObject({
     message: "The page didn't open.",
     mayWork: "another_question",
   });
-  expect(onActivity).toHaveBeenCalledWith(
-    expect.objectContaining({ kind: "page", url: opens }),
-  );
+  expect(onActivity.mock.calls).toMatchObject([
+    [{ kind: "page", url: CLOSED_PAGE }],
+  ]);
+  expect(requests).toHaveLength(1);
+});
+
+it("asks again when Gemini opens another page, and doesn't show that one", async () => {
+  goWrong("copy", "opens_another_page");
+  const { answer, onRetry, onActivity } = about(HER_PAGE);
+  await vi.waitFor(() => expect(onRetry).toHaveBeenCalled());
+  await vi.advanceTimersByTimeAsync(1_500);
+  expect((await answer).opened).toEqual([HER_PAGE]);
+  expect(onRetry.mock.calls).toEqual([["Gemini went to another page."]]);
+  expect(onActivity.mock.calls).toMatchObject([
+    [{ kind: "page", url: HER_PAGE, problem: null }],
+  ]);
+});
+
+it("ends a question when Gemini has read the page and looks for more elsewhere", async () => {
+  goWrong("copy", "goes_on_to_another_page");
+  await expect(about(HER_PAGE).answer).rejects.toMatchObject({
+    message: "Gemini went to another page.",
+    mayWork: "another_question",
+  });
   expect(requests).toHaveLength(1);
 });
