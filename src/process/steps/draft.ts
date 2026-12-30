@@ -63,13 +63,13 @@ ${voice}
 
 The email: four sentences, 50 to 80 words
 1. The reason to write, in plain words from its quote, with its name, place or number. State it as a fact about them. Don't say that you saw, read or noticed it, and don't praise it.
-2. "My guess is that …", and then the piece of work that this still leaves people to do by hand, such as matching invoices to orders, chasing an approval, or moving entries between ledgers. One task, in the words they would use at their desk. Don't say that anything gets harder, slower or more complex.
+2. "My guess is that …", and then the piece of work that this still leaves people to do by hand, such as checking one list against another, chasing an approval, or copying details between systems. One task, one that what we do would take over, in the words they would use at their desk. Don't say that anything gets harder, slower or more complex.
 3. One proof point, almost word for word. Never turn its numbers around.
 4. One question about sentence 1 that they can answer in a few words from their phone, best as "Is it … or …?" Don't ask for a meeting.
 
 An example for someone else. Learn the tone, and never take its facts.
 Subject: two new plants
-"Brakel is adding plants in Ohio and Poznan this spring. My guess is that each brings its own ledger, and the first few closes will mean a lot of matching by hand. ${proofs[0]?.text ?? whatWeDo} Will the new plants move to your system right away, or run on their own for a while?"
+"Brakel is adding plants in Ohio and Poznan this spring. My guess is that each brings its own way of working, and the first few months will mean a lot of copying between systems by hand. ${proofs[0]?.text ?? whatWeDo} Will the new plants move to your system right away, or run on their own for a while?"
 
 Rules
 - What you say about them has to be in the quotes. The note under a quote only helps you to understand it. Never add a number, a name or a customer.

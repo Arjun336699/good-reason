@@ -5,8 +5,9 @@ import { workOnDesk } from "@/process/engine";
 import type { Prospect } from "@/process/types";
 import { buildView } from "@/process/view";
 import { createRun, eventsAfter, loadRun } from "@/store/runs";
-import { openWorkspace } from "@/store/workspace";
+import { openWorkspace, savePlaybook } from "@/store/workspace";
 import { resetFake, startFake } from "../fake-gemini/server";
+import { FINANCE_PLAYBOOK } from "../finance-playbook";
 
 /** Every test gets a desk of its own, and a stand-in for Gemini that starts afresh. */
 export let desk: string;
@@ -23,6 +24,7 @@ export function withDesk(): void {
     resetFake();
     desk = randomUUID();
     await openWorkspace(desk);
+    await savePlaybook(desk, FINANCE_PLAYBOOK);
   });
 }
 

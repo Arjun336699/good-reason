@@ -86,9 +86,9 @@ export function figuresIn(text: string): Figure[] {
   return figures;
 }
 
-/** Words with a capital letter that anyone in finance may use without a source. */
+/** Words with a capital letter that anyone in business may use without a source. */
 const COMMON = new Set(
-  "I I'm I've I'd I'll OK AI CFO CEO COO CTO CIO CRO CAO VP SVP EVP AP AR GL PO PR FP&A P&L ERP CRM HR IT PDF KPI SKU FX VAT M&A SOX GAAP IFRS AML KYC US UK EU Q1 Q2 Q3 Q4 January February March April May June July August September October November December Monday Tuesday Wednesday Thursday Friday Saturday Sunday English American European British".split(
+  "I I'm I've I'd I'll OK AI CFO CEO COO CTO CIO CRO CAO VP SVP EVP AP AR GL PO PR FP&A P&L ERP CRM HR IT PDF KPI UAT RFP SOW SKU FX VAT M&A SOX GAAP IFRS AML KYC US UK EU Q1 Q2 Q3 Q4 January February March April May June July August September October November December Monday Tuesday Wednesday Thursday Friday Saturday Sunday English American European British".split(
     " ",
   ),
 );

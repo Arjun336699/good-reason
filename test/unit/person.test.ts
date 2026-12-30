@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PLAYBOOK } from "@/playbook/default";
 import { draftPrompt } from "@/process/steps/draft";
 import { newsPrompt } from "@/process/steps/news";
 import { decidePerson, jobOf, PersonAnswer } from "@/process/steps/person";
+import { FINANCE_PLAYBOOK } from "../finance-playbook";
 
 const TODAY = new Date("2026-12-26T09:00:00Z");
 const URL = "https://harrow.example/news/cfo";
@@ -204,7 +204,7 @@ describe("someone who is about to change jobs", () => {
       request: null,
       requests: [],
     };
-    expect(draftPrompt(brief, DEFAULT_PLAYBOOK, TODAY)).toContain(
+    expect(draftPrompt(brief, FINANCE_PLAYBOOK, TODAY)).toContain(
       "They aren't in that job yet.",
     );
 
@@ -212,7 +212,7 @@ describe("someone who is about to change jobs", () => {
     expect(jobOf(person, inApril)).toBe(
       "Chief Financial Officer at The Quillon Company",
     );
-    expect(draftPrompt(brief, DEFAULT_PLAYBOOK, inApril)).not.toContain(
+    expect(draftPrompt(brief, FINANCE_PLAYBOOK, inApril)).not.toContain(
       "They aren't in that job yet.",
     );
   });

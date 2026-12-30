@@ -2,7 +2,7 @@ import type { Prospect } from "@/process/types";
 
 /**
  * Prospects to try, one for each way a run can go.
- * All but the last are real people, picked from the news on 26 December 2026.
+ * All but the last are real people, picked from the news in December 2026.
  */
 export const EXAMPLES: {
   id:
@@ -19,9 +19,9 @@ export const EXAMPLES: {
     id: "good_reason",
     situation: "Someone with something to say",
     prospect: {
-      name: "David Kennedy",
-      company: "Dell Technologies",
-      role: "CFO",
+      name: "Kevin Johnson",
+      company: "Sikich",
+      role: "Microsoft Dynamics 365 consulting",
       note: "",
     },
   },

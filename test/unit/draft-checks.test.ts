@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
-import { DEFAULT_PLAYBOOK } from "@/playbook/default";
 import { checkDraft } from "@/process/rules/draft-checks";
 import type { Draft, Finding, Person } from "@/process/types";
+import { FINANCE_PLAYBOOK } from "../finance-playbook";
 
 const finding: Finding = {
   id: "F1",
@@ -44,7 +44,7 @@ function check(
       reasonId: "F1",
       findings: [{ ...finding, quote }],
       ownWords,
-      playbook: DEFAULT_PLAYBOOK,
+      playbook: FINANCE_PLAYBOOK,
       person,
       caution: null,
       requests,

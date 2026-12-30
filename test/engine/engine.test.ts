@@ -603,7 +603,9 @@ it("goes by the app's playbook until somebody edits it", async () => {
     );
     return rows[0].playbook;
   };
+  await savePlaybook(desk, null);
   expect(await stored()).toBeNull();
+  expect(await getPlaybook(desk)).toEqual(DEFAULT_PLAYBOOK);
 
   const edited = { ...DEFAULT_PLAYBOOK, whatWeDo: "We bake bread." };
   await savePlaybook(desk, edited);

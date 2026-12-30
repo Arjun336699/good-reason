@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PLAYBOOK } from "@/playbook/default";
 import { prove } from "@/process/steps/proof";
 import {
   explainNoDraft,
@@ -10,6 +9,7 @@ import {
   worthJudging,
 } from "@/process/steps/reason";
 import type { Finding, OffLimits, Person } from "@/process/types";
+import { FINANCE_PLAYBOOK } from "../finance-playbook";
 
 const TODAY = new Date("2026-12-26T09:00:00Z");
 
@@ -174,7 +174,7 @@ describe("a finding that nobody could confirm", () => {
     const findings = worthJudging([finding], [proof]);
     const judgements = judge(findings, [proof], answer, {
       who: person,
-      playbook: DEFAULT_PLAYBOOK,
+      playbook: FINANCE_PLAYBOOK,
       today: TODAY,
     });
     return { findings, judgements };

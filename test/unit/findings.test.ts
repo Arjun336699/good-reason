@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_PLAYBOOK } from "@/playbook/default";
 import { siteOf } from "@/process/rules/text";
 import {
   apart,
@@ -7,6 +6,7 @@ import {
   readInFull,
   toFinding,
 } from "@/process/steps/news";
+import { FINANCE_PLAYBOOK } from "../finance-playbook";
 
 const answer = {
   url: "https://news.example/2026/close",
@@ -72,7 +72,7 @@ describe("the whole interview", () => {
     const { quotes } = await readInFull(
       fromExtracts,
       dana,
-      DEFAULT_PLAYBOOK,
+      FINANCE_PLAYBOOK,
       new Date("2026-12-27"),
       vi.fn().mockResolvedValue({ value, searched: [], opened: [url] }),
       vi.fn(),
