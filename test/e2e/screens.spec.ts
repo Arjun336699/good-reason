@@ -1,6 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
-import { button, expectNoSidewaysScroll, heading, start } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import {
+  button,
+  expectNoSidewaysScroll,
+  heading,
+  start,
+  test,
+} from "./helpers";
 
 /** Every kind of screen, checked for accessibility and for anything that sticks out. */
 async function check(page: Page): Promise<void> {

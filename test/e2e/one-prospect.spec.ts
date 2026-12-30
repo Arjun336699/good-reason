@@ -1,6 +1,12 @@
 import { readFile } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
-import { button, expectNoSidewaysScroll, heading, start } from "./helpers";
+import { expect } from "@playwright/test";
+import {
+  button,
+  expectNoSidewaysScroll,
+  heading,
+  start,
+  test,
+} from "./helpers";
 
 test("a name becomes a draft, and the rep has the last word", async ({
   page,

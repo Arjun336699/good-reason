@@ -221,7 +221,7 @@ function TryIt({ id }: { id: (typeof EXAMPLES)[number]["id"] }) {
 }
 
 const ASSUMES = [
-  "You sell for Zamp, to people who run finance or operations. Another team would change the playbook, not the code.",
+  "You sell for the company on the Playbook page, to people who have the problems listed there. Another team would change that page, not the code.",
   "You start with a name, and a company or a job. That is what a prospect list has.",
   "Our records stand in for a CRM. Here they are a short, made-up list, and they answer the same questions: may we write to this person, and does somebody already?",
   "People care most about what they said themselves, and least about news of their company. The points for that are a judgement, ready to be tuned once there are replies to learn from.",

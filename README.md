@@ -4,7 +4,7 @@ You give it a prospect. It looks for one good reason to write to that person tod
 
 It never sends anything.
 
-Built for the Zamp case study, problem statement 3 (personalised outreach).
+It began as a case study on personalised outreach.
 
 ## The process
 
@@ -81,7 +81,7 @@ After that, every change comes as a pull request. GitHub runs the tests on it, a
 
 ## What it assumes
 
-- **The seller is Zamp and the buyers run finance or operations.** What we sell, the problems we solve, our proof points and our tone live on the Playbook page. Another team would change that page, not the code.
+- **The seller is whoever the Playbook page describes.** It starts with Lab0, which sells to consulting firms that install business software. What we sell, the problems we solve, our proof points and our tone live on the Playbook page. Another team would change that page, not the code.
 - **The rep brings a name, and a company or a job.** That is what a prospect list has.
 - **Our records stand in for a CRM.** It is a short list in the app that answers the questions a CRM would: may we write to them, and does somebody already do so? The sample records are made up.
 - **A no counts for good**, also after a change of job.

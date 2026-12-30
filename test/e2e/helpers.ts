@@ -1,4 +1,17 @@
-import { expect, type Page } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
+import { FINANCE_PLAYBOOK } from "../finance-playbook";
+
+/** A desk that sells what the stand-in for Gemini writes about. */
+export const test = base.extend({
+  page: async ({ page }, use) => {
+    await page.goto("/");
+    const saved = await page.request.put("/api/playbook", {
+      data: FINANCE_PLAYBOOK,
+    });
+    expect(saved.ok()).toBe(true);
+    await use(page);
+  },
+});
 
 /** Fills in the form and waits for the run page to open. */
 export async function start(

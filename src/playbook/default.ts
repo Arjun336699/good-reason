@@ -1,104 +1,70 @@
 import type { Contact, Playbook } from "./types";
 
 /**
- * The seller in the demo is Zamp, described only with what its public site says.
- * Each proof point carries the exact words and the page they come from (read 26 December 2026).
+ * The seller the app starts with is Lab0, described only with what its public site says.
+ * Each proof point carries the exact words and the page they come from (read 30 December 2026).
  * Another team would replace this one file, or edit it on the Playbook page.
  */
 export const DEFAULT_PLAYBOOK: Playbook = {
-  company: "Zamp",
+  company: "Lab0",
   whatWeDo:
-    "Zamp gives finance and operations teams AI employees that run a process from start to finish, and bring in a person when a decision needs one.",
+    "Lab0 gives consulting firms and system integrators AI agents that draft requirements, configure business software such as Oracle and Dynamics, and run tests. The firm's own consultants approve every change and keep the client.",
   problems: [
     {
-      id: "invoices",
-      name: "Invoices handled by hand",
+      id: "senior",
+      name: "Projects wait for a few senior consultants",
       signs:
-        "Talks about accounts payable, invoice entry, matching, approvals or late payments. Many suppliers or several ERP systems. Hiring for accounts payable or shared services.",
+        "Talks about project start dates, mobilization, utilization, hiring or freeing senior consultants, a full backlog, or delivery teams that are stretched.",
     },
     {
-      id: "close",
-      name: "A slow, manual month-end close",
+      id: "late",
+      name: "Issues in an implementation found too late",
       signs:
-        "Talks about closing the books, journal entries, reconciliations, reclassifications, inventory calculations, spreadsheets or audit work. Many legal entities, often after acquisitions.",
+        "Talks about rework, missed requirements, conflicting answers from stakeholders, discovery workshops, scope changes, or issues discovered during testing.",
     },
     {
-      id: "purchasing",
-      name: "Purchase requests that wait for checks",
+      id: "testing",
+      name: "Testing that holds up go-live",
       signs:
-        "Talks about slow buying, purchase requisitions, supplier onboarding or buying rules that people skip.",
+        "Talks about user acceptance testing, UAT, regression tests, test scripts, quarterly updates or delayed go-lives in ERP projects.",
     },
     {
-      id: "disputes",
-      name: "Card disputes and chargebacks piling up",
+      id: "margin",
+      name: "Fixed-price projects that squeeze the margin",
       signs:
-        "Card or payment volume is growing. Talks about disputes, chargebacks or fraud operations. Hiring dispute analysts.",
+        "Talks about fixed-price or fixed-bid projects, overruns, gross margin, lower prices for implementations, hours and rates, or keeping the gains from AI.",
     },
     {
-      id: "compliance",
-      name: "Compliance checks that need many analysts",
+      id: "bids",
+      name: "Bids and scoping that take too much effort",
       signs:
-        "Talks about anti-money-laundering, know-your-customer checks, regulatory reporting or alert backlogs at a bank or payments company.",
+        "Talks about proposals, RFPs, scoping, statements of work or win rates for ERP projects.",
     },
     {
-      id: "growth",
-      name: "More work landing on the same back office",
+      id: "migration",
+      name: "Old ERP systems that have to move",
       signs:
-        "Just bought a company, opened new markets, is bringing finance work into one team, or is changing its finance system. Wants to grow without the back office growing at the same speed.",
+        "Talks about migration from Oracle E-Business Suite, older SAP or older Dynamics versions, cloud ERP moves, or data migration.",
     },
   ],
   proofs: [
     {
       id: "P1",
-      problemIds: ["invoices", "growth"],
-      text: "At a grocery technology company, getting an invoice from the inbox into Oracle went from one to two weeks to one or two days.",
-      quote:
-        "Before Zamp, an invoice took one to two weeks to move from the AP inbox into Oracle. It now takes roughly 1-2 days.",
-      url: "https://www.zamp.ai/case-studies/grocery-tech-ap-invoice-processing",
+      problemIds: ["testing", "late", "senior"],
+      text: "On one Adobe project for a large bank, Lab0 cut user testing from three months to two weeks.",
+      quote: "Lab0 cut journey UAT from three months to two weeks.",
+      url: "https://lab0.ai/case-study-adobe-aem",
     },
     {
       id: "P2",
-      problemIds: ["close", "growth"],
-      text: "At a Fortune 500 fintech, fewer than 10% of the close items Zamp handled needed a person, and every SOX check passed.",
-      quote:
-        "Fewer than 10% of items required human review, and every SOX check passed.",
-      url: "https://www.zamp.ai/case-studies/fortune-500-fintech-accounting-monthly-close",
-    },
-    {
-      id: "P3",
-      problemIds: ["purchasing"],
-      text: "At a Fortune 500 biotech, checking a purchase request went from days to about 35 minutes.",
-      quote:
-        "A validation that used to take days now takes 30 to 35 minutes per PR",
-      url: "https://www.zamp.ai/case-studies/fortune-500-biotech-purchase-requisition-validation",
-    },
-    {
-      id: "P4",
-      problemIds: ["disputes"],
-      text: "At a digital bank, looking into a card dispute went from 10 to 15 minutes to under 2.",
-      quote:
-        "Dispute investigation drops from 10 to 15 minutes to under 2 minutes.",
-      url: "https://www.zamp.ai/case-studies/digital-bank-card-chargebacks",
-    },
-    {
-      id: "P5",
-      problemIds: ["compliance"],
-      text: "An American multinational bank made its AML investigations six times more efficient.",
-      quote:
-        "An American multinational bank made AML investigations 6x more efficient with Zamp",
-      url: "https://www.zamp.ai/case-studies/multinational-bank-l2-aml-investigations",
-    },
-    {
-      id: "P6",
-      problemIds: ["compliance"],
-      text: "A UK bank now fixes regulatory reporting errors nearly six times faster.",
-      quote:
-        "We helped a UK bank resolve regulatory reporting errors nearly 6x faster",
-      url: "https://www.zamp.ai/case-studies/uk-bank-emir-regulatory-reporting-exceptions",
+      problemIds: ["margin", "bids", "migration", "senior"],
+      text: "With Lab0, the firm's own consultants approve every change before it goes live.",
+      quote: "Your consultants approve every change before it goes live.",
+      url: "https://lab0.ai",
     },
   ],
   voice:
-    "Plain and short, like a note to a colleague you respect. Their work first, ours second. No praise and no hype.",
+    "Plain and short, like a note between people who run projects. Their work first, ours second. No praise and no hype. Never suggest that consultants will be replaced.",
   neverSay: [
     "I hope this finds you well",
     "I hope this email",
@@ -130,11 +96,16 @@ export const DEFAULT_PLAYBOOK: Playbook = {
     "world-class",
     "pain point",
     "thought leader",
+    "replace your consultants",
+    "10x",
     "I noticed",
     "I saw that",
     "I just read",
   ],
-  sender: { name: "Sam", title: "Account executive" },
+  sender: {
+    name: "Sam",
+    title: "Go-to-market",
+  },
 };
 
 /** Made-up records, so that the first step has something to say no to. */

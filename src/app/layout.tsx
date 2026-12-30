@@ -20,8 +20,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           {hasDatabase() ? children : <MissingDatabase />}
         </main>
         <footer className="mx-auto w-full max-w-[86rem] px-4 pb-8 text-small text-ink-3 sm:px-6">
-          Good Reason is a case study demo, not a Zamp product. It drafts emails
-          and never sends them.
+          Good Reason is an independent demo, not a product of any company named
+          here. It drafts emails and never sends them.
         </footer>
       </body>
     </html>

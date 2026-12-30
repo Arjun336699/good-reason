@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PLAYBOOK } from "@/playbook/default";
 import { badNewsIn } from "@/process/rules/sensitive";
 import { judge, type ReasonAnswer, reasonAnswer } from "@/process/steps/reason";
 import type { About, Finding, Person, Proof } from "@/process/types";
+import { FINANCE_PLAYBOOK } from "../finance-playbook";
 
 const TODAY = new Date("2026-12-26T09:00:00Z");
 
@@ -51,7 +51,7 @@ const judged = (
       },
       words_to_avoid: [],
     },
-    { who: dana, playbook: DEFAULT_PLAYBOOK, today: TODAY },
+    { who: dana, playbook: FINANCE_PLAYBOOK, today: TODAY },
   )[0];
 
 describe("a finding is tied to a problem we solve", () => {
@@ -177,7 +177,7 @@ describe("bad news", () => {
 });
 
 it("makes Gemini judge every finding, by its id", () => {
-  const schema = reasonAnswer([finding("Something")], DEFAULT_PLAYBOOK);
+  const schema = reasonAnswer([finding("Something")], FINANCE_PLAYBOOK);
   const { error } = schema.safeParse({ findings: {}, words_to_avoid: [] });
   expect(error?.issues.map(({ path }) => path)).toEqual([["findings", "F1"]]);
 });
